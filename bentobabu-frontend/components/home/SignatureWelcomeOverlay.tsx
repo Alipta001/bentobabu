@@ -6,7 +6,7 @@ import Image from "next/image";
 export const WELCOME_STORAGE_KEY = "bb_welcome_seen_v1";
 
 const INTRO_VIDEO_SRC = "/website-Intro-video.mp4";
-const INTRO_POSTER_SRC = "/images/welcome-hero.webp";
+const INTRO_FALLBACK_IMAGE_SRC = "/images/welcome-hero.webp";
 
 type OverlayMode = "idle" | "cinematic" | "reduced" | "exiting" | "done";
 
@@ -28,6 +28,7 @@ function getReducedMotionSnapshot(): boolean {
 
 export function SignatureWelcomeOverlay() {
   const [mode, setMode] = useState<OverlayMode>("idle");
+  const [videoReady, setVideoReady] = useState(false);
   const [brandRevealed, setBrandRevealed] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -58,29 +59,37 @@ export function SignatureWelcomeOverlay() {
       return;
     }
 
+    let cancelled = false;
     const prefersReduced = getReducedMotionSnapshot();
-    const startTimer = window.setTimeout(() => {
+
+    // Run as a microtask so the overlay mounts before the first paint while remaining React Strict Mode-safe
+    queueMicrotask(() => {
+      if (cancelled) return;
       try {
         window.sessionStorage.setItem(WELCOME_STORAGE_KEY, "1");
       } catch {
         // Ignore storage write error after check
       }
+      setVideoReady(false);
       setBrandRevealed(prefersReduced);
       setMode(prefersReduced ? "reduced" : "cinematic");
-    }, 0);
+    });
 
     return () => {
-      window.clearTimeout(startTimer);
+      cancelled = true;
     };
   }, []);
 
-  // Ensure muted inline playback starts immediately & guard against stalled autoplay
+  // Ensure muted inline playback starts immediately & reveal immediately if first frame is already cached
   useEffect(() => {
     if (mode !== "cinematic") return;
 
     const video = videoRef.current;
     if (video) {
       video.muted = true;
+      if (video.readyState >= 2) {
+        queueMicrotask(() => setVideoReady(true));
+      }
       const playPromise = video.play();
       if (playPromise && typeof playPromise.catch === "function") {
         playPromise.catch(() => {
@@ -133,6 +142,10 @@ export function SignatureWelcomeOverlay() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mode, dismiss]);
 
+  const handleVideoFrameReady = useCallback(() => {
+    setVideoReady(true);
+  }, []);
+
   const handleVideoTimeUpdate = useCallback(() => {
     const video = videoRef.current;
     if (!video || brandRevealed) return;
@@ -172,17 +185,20 @@ export function SignatureWelcomeOverlay() {
         mode === "exiting" ? "opacity-0 pointer-events-none" : "opacity-100"
       }`}
     >
-      {/* Full-Screen Cinematic Food Intro Video (only mounted during active cinematic mode) */}
+      {/* Full-Screen Cinematic Food Intro Video: stays hidden until first frame is ready */}
       {mode === "cinematic" && (
-        <div className="absolute inset-0">
+        <div className="absolute inset-0 bg-[#2B432B]">
           <video
             ref={videoRef}
-            className="h-full w-full object-cover object-[50%_46%] sm:object-center select-none"
+            className={`h-full w-full object-cover object-[50%_46%] sm:object-center select-none transition-opacity duration-300 ease-out ${
+              videoReady ? "opacity-100" : "opacity-0"
+            }`}
             autoPlay
             muted
             playsInline
             preload="auto"
-            poster={INTRO_POSTER_SRC}
+            onLoadedData={handleVideoFrameReady}
+            onCanPlay={handleVideoFrameReady}
             onTimeUpdate={handleVideoTimeUpdate}
             onEnded={handleVideoEnded}
             onError={handleVideoError}
@@ -196,11 +212,11 @@ export function SignatureWelcomeOverlay() {
         </div>
       )}
 
-      {/* Calm Static Poster Fallback for Reduced Motion or Video Error */}
+      {/* Calm Static Fallback for Reduced Motion or Video Error */}
       {mode === "reduced" && (
-        <div className="absolute inset-0">
+        <div className="absolute inset-0 bg-[#2B432B]">
           <Image
-            src={INTRO_POSTER_SRC}
+            src={INTRO_FALLBACK_IMAGE_SRC}
             alt="Handcrafted BentoBabu gourmet bowl"
             fill
             priority
