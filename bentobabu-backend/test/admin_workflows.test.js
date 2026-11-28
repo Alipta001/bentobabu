@@ -139,6 +139,19 @@ const runAudit = async () => {
     });
     deliveryToken = generateAccessToken(deliveryUser);
 
+    const { DeliveryPartnerPresence } = require('../app/models');
+    await DeliveryPartnerPresence.findOneAndUpdate(
+      { user: deliveryUser._id },
+      {
+        user: deliveryUser._id,
+        accountStatus: 'ACTIVE',
+        availabilityStatus: 'ONLINE',
+        currentOrderId: null,
+        lastHeartbeat: new Date(),
+      },
+      { upsert: true }
+    );
+
     testCategory = await Category.create({
       name: `Audit Cat ${timestamp}`,
       slug: `audit-cat-${timestamp}`,
@@ -620,7 +633,7 @@ const runAudit = async () => {
         }
       );
       assert.strictEqual(res.statusCode, 200);
-      assert.strictEqual(res.body.data.orderStatus, 'OUT_FOR_DELIVERY');
+      assert.strictEqual(res.body.data.orderStatus, 'PICKED_UP');
     });
 
     await test('Orders: Complete delivery with deliveryOtp (PATCH /api/v1/operations/delivery/orders/:id/status)', async () => {
@@ -744,6 +757,8 @@ const runAudit = async () => {
     // ==============================================================
 
     await test('Dashboard: Overview aggregates live order counts and revenue', async () => {
+      const { redisDelPattern } = require('../app/config/redis');
+      await redisDelPattern('cache:admin:dashboard:*');
       const res = await makeRequest({
         hostname: host,
         port,
@@ -752,9 +767,9 @@ const runAudit = async () => {
         headers: { Authorization: `Bearer ${adminToken}` },
       });
       assert.strictEqual(res.statusCode, 200);
-      assert(res.body.data.totalOrders >= 1);
-      assert(res.body.data.totalRevenue >= 500);
-      assert(typeof res.body.data.deliveredOrders === 'number');
+      assert(res.body.data.kpis.totalOrders.value >= 1);
+      assert(res.body.data.kpis.totalRevenue.value >= 500);
+      assert(typeof res.body.data.kpis.completedOrders.value === 'number');
     });
 
     await test('Dashboard: Revenue summary strictly counts PAID orders and excludes CANCELLED', async () => {

@@ -7,8 +7,54 @@ import { ArrowLeft, Sparkles } from "lucide-react";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { ProductCard } from "@/components/product/ProductCard";
-import { categoryService } from "@/services/categoryService";
-import { productService } from "@/services/productService";
+import { CategoryListTracker } from "@/components/analytics/CategoryListTracker";
+import { normalizeProduct } from "@/services/productService";
+import { Category, Product } from "@/types";
+
+export const revalidate = 60;
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api/v1";
+
+async function fetchCategoryServer(slug: string): Promise<Category | null> {
+  try {
+    const res = await fetch(`${API_URL}/categories/${encodeURIComponent(slug)}`, {
+      next: { revalidate: 60, tags: [`category:${slug}`] },
+    });
+    if (!res.ok) return null;
+    const raw = await res.json();
+    const cat = raw?.data?.category || raw?.data || raw?.category || null;
+    if (!cat) return null;
+    return {
+      id: cat.id || cat._id || "",
+      _id: cat._id || cat.id || "",
+      name: cat.name || "",
+      slug: cat.slug || "",
+      description: cat.description || "",
+      tagline: cat.tagline || cat.description || "",
+      image: cat.image || "",
+      isActive: cat.isActive !== false,
+      featured: cat.featured ?? true,
+      itemCount: cat.itemCount,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchCategoryProductsServer(categoryId: string): Promise<Product[]> {
+  try {
+    const res = await fetch(
+      `${API_URL}/products?category=${encodeURIComponent(categoryId)}&limit=50`,
+      { next: { revalidate: 60 } }
+    );
+    if (!res.ok) return [];
+    const raw = await res.json();
+    const list = Array.isArray(raw?.data) ? raw.data : raw?.data?.products || [];
+    return list.map(normalizeProduct);
+  } catch {
+    return [];
+  }
+}
 
 interface CategoryPageProps {
   params: Promise<{ slug: string }>;
@@ -18,7 +64,7 @@ export async function generateMetadata({
   params,
 }: CategoryPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const category = await categoryService.getBySlug(slug);
+  const category = await fetchCategoryServer(slug);
 
   if (!category) {
     return {
@@ -44,13 +90,13 @@ export async function generateMetadata({
 
 export default async function CategoryPage({ params }: CategoryPageProps) {
   const { slug } = await params;
-  const category = await categoryService.getBySlug(slug);
+  const category = await fetchCategoryServer(slug);
 
   if (!category) {
     notFound();
   }
 
-  const products = await productService.getAll({ categoryId: category.id });
+  const products = await fetchCategoryProductsServer(category.id);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F3EA]">
@@ -118,8 +164,19 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {products.map((product) => (
-                  <ProductCard key={product.id} product={product} />
+                <CategoryListTracker
+                  listId={`category_${category.slug}`}
+                  listName={category.name}
+                  products={products}
+                />
+                {products.map((product, index) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    listId={`category_${category.slug}`}
+                    listName={category.name}
+                    index={index}
+                  />
                 ))}
               </div>
             )}

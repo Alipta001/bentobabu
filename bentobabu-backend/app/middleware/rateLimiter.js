@@ -4,8 +4,14 @@
  */
 
 const rateLimit = require('express-rate-limit');
+const { ipKeyGenerator } = rateLimit;
 const { RedisStore } = require('rate-limit-redis');
-const { getRedisClient, isRedisReady, initRedis } = require('../config/redis');
+const {
+  getRedisClient,
+  isRedisReady,
+  runWithTimeout,
+  REDIS_COMMAND_TIMEOUT_MS,
+} = require('../config/redis');
 
 /**
  * Resilient Store combining Redis distributed rate-limiting with in-memory fallback.
@@ -17,17 +23,16 @@ class ResilientStore {
     this.memoryStore = new rateLimit.MemoryStore();
     this.redisStore = new RedisStore({
       sendCommand: async (...args) => {
-        let client = getRedisClient();
-        if (!client || !client.isReady) {
-          try {
-            client = await initRedis();
-          } catch {
-
-            // ignore
-          }
+        if (!isRedisReady()) {
+          throw new Error('Redis not ready');
         }
+        const client = getRedisClient();
         if (client && (client.isReady || client.isOpen)) {
-          return client.sendCommand(args);
+          return runWithTimeout(
+            client.sendCommand(args),
+            REDIS_COMMAND_TIMEOUT_MS,
+            `RL ${prefix}`
+          );
         }
         throw new Error('Redis not ready');
       },
@@ -98,12 +103,18 @@ const isDevOrTest =
   process.env.NODE_ENV === 'staging' ||
   process.env.STAGING_LOAD_TEST === 'true';
 
+const globalMaxLimit = Math.max(
+  100,
+  parseInt(process.env.GLOBAL_RATE_LIMIT_MAX || '600', 10) || 600
+);
+
 /**
- * Global rate limiter to protect against brute-force and DoS attacks
+ * Global rate limiter to protect against DoS while tolerating shared mobile carrier IPs (CGNAT)
  */
 const globalRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  limit: isDevOrTest ? 50000 : 200, // Limit each IP
+  limit: isDevOrTest ? 50000 : globalMaxLimit, // Configurable per IP (default 600/15m in prod)
+  skip: (req) => req.path === '/api/v1/health',
   standardHeaders: true, // draft-6/draft-7 RateLimit-* headers
   legacyHeaders: false, // Disable X-RateLimit-* headers
   store: new ResilientStore('rl:global:'),
@@ -111,6 +122,26 @@ const globalRateLimiter = rateLimit({
   message: {
     success: false,
     message: 'Too many requests from this IP, please try again after 15 minutes',
+  },
+});
+
+/**
+ * Stricter rate limiter for checkout & order creation (keyed by authenticated user + IP)
+ */
+const checkoutRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  limit: isDevOrTest ? 2000 : 30, // 30 checkout/order requests per 15 min per customer+IP in prod
+  keyGenerator: (req) => {
+    const clientIp = ipKeyGenerator(req.ip || '127.0.0.1');
+    return req.user?.id ? `user:${req.user.id}:${clientIp}` : clientIp;
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: new ResilientStore('rl:checkout:'),
+  passOnStoreError: false,
+  message: {
+    success: false,
+    message: 'Too many checkout attempts. Please wait a few minutes before trying again.',
   },
 });
 
@@ -227,7 +258,9 @@ const serviceExpansionRateLimiter = rateLimit({
 });
 
 module.exports = {
+  ResilientStore,
   globalRateLimiter,
+  checkoutRateLimiter,
   authRateLimiter,
   refreshRateLimiter,
   otpRateLimiter,

@@ -359,7 +359,9 @@ class OrderOperationsController {
       // ==============================================================
       if (
         normalizedStatus === 'RIDER_ACCEPTED' ||
-        (normalizedStatus === 'OUT_FOR_DELIVERY' && ['READY_FOR_PICKUP', 'READY_FOR_DISPATCH'].includes(current))
+        (normalizedStatus === 'OUT_FOR_DELIVERY' &&
+          ['READY_FOR_PICKUP', 'READY_FOR_DISPATCH'].includes(current) &&
+          !order.assignedDeliveryPartner)
       ) {
         const { DeliveryPartnerPresence, User } = require('../models');
 
@@ -623,7 +625,10 @@ class OrderOperationsController {
       // ==============================================================
       if (
         normalizedStatus === 'PICKED_UP' ||
-        (normalizedStatus === 'OUT_FOR_DELIVERY' && current === 'RIDER_ACCEPTED')
+        (normalizedStatus === 'OUT_FOR_DELIVERY' &&
+          (current === 'RIDER_ACCEPTED' ||
+            (['READY_FOR_PICKUP', 'READY_FOR_DISPATCH'].includes(current) &&
+              Boolean(order.assignedDeliveryPartner))))
       ) {
         // Ownership check: only assigned delivery partner (or ADMIN) can confirm pickup
         if (req.user.role === 'DELIVERY') {
@@ -646,22 +651,38 @@ class OrderOperationsController {
           });
         }
 
-        if (order.orderStatus !== 'RIDER_ACCEPTED') {
+        const isAdminPreAssignedReady =
+          ['READY_FOR_PICKUP', 'READY_FOR_DISPATCH'].includes(order.orderStatus) &&
+          Boolean(order.assignedDeliveryPartner);
+
+        if (order.orderStatus !== 'RIDER_ACCEPTED' && !isAdminPreAssignedReady) {
           return res.status(400).json({
             success: false,
             message: `Cannot confirm pickup for order in status "${order.orderStatus}". Order must be in RIDER_ACCEPTED status.`,
           });
         }
 
+        const pickupOtpPatch = {};
+        if (!order.deliveryOtpCode) {
+          const plainOtp = crypto.randomInt(100000, 1000000).toString();
+          const otpHash = crypto.createHash('sha256').update(plainOtp).digest('hex');
+          const otpExpiryMinutes = parseInt(process.env.DELIVERY_OTP_EXPIRY_MINUTES, 10) || 60;
+          pickupOtpPatch.deliveryOTP = otpHash;
+          pickupOtpPatch.deliveryOtpCode = plainOtp;
+          pickupOtpPatch.deliveryOtpExpiresAt = new Date(Date.now() + otpExpiryMinutes * 60 * 1000);
+          pickupOtpPatch.failedOtpAttempts = 0;
+        }
+
         const updatedOrder = await Order.findOneAndUpdate(
           {
             _id: id,
-            orderStatus: 'RIDER_ACCEPTED',
+            orderStatus: { $in: ['RIDER_ACCEPTED', 'READY_FOR_PICKUP', 'READY_FOR_DISPATCH'] },
             ...(req.user.role === 'DELIVERY' ? { assignedDeliveryPartner: req.user.id } : {}),
           },
           {
             $set: {
               orderStatus: 'PICKED_UP',
+              ...pickupOtpPatch,
             },
             $push: {
               statusHistory: {

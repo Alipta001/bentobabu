@@ -2,6 +2,7 @@ const express = require('express');
 const OrderController = require('../controllers/orderController');
 const CancellationController = require('../controllers/cancellationController');
 const { authenticate, authorize } = require('../middleware/authMiddleware');
+const { checkoutRateLimiter } = require('../middleware/rateLimiter');
 
 const router = express.Router();
 
@@ -10,6 +11,7 @@ router.post(
   '/checkout-summary',
   authenticate,
   authorize('CUSTOMER'),
+  checkoutRateLimiter,
   OrderController.getCheckoutSummary
 );
 
@@ -24,6 +26,7 @@ router.post(
   '/',
   authenticate,
   authorize('CUSTOMER'),
+  checkoutRateLimiter,
   OrderController.placeOrder
 );
 

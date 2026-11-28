@@ -34,8 +34,8 @@ class DailyInventoryService {
         throw new Error('Product not found');
       }
 
-      const isToday = sDate === getKolkataDateString();
-      const initialStock = isToday ? (product.stockQuantity || 0) : 0;
+      const isTodayOrFuture = sDate >= getKolkataDateString();
+      const initialStock = isTodayOrFuture ? (product.stockQuantity || 0) : 0;
 
       try {
         const createData = {

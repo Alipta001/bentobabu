@@ -14,7 +14,7 @@ const {
 } = require('../models');
 const NotificationDispatcher = require('../utils/notificationDispatcher');
 const { redisDelPattern } = require('../config/redis');
-const { getKolkataDateString } = require('../utils/businessDate');
+const { getKolkataDateString, isValidDateString } = require('../utils/businessDate');
 const { normalizePincode } = require('../utils/pincode');
 const AdminSettingsController = require('./adminSettingsController');
 const DailyInventoryService = require('../services/dailyInventoryService');
@@ -27,6 +27,23 @@ const receiptQueue = require('../utils/receiptQueue');
  * Class-based Controller for Checkout & Order Processing
  */
 class OrderController {
+  /**
+   * Resolves the Asia/Kolkata YYYY-MM-DD service date from a DeliverySlot document,
+   * falling back to today's Kolkata date when no slot is provided.
+   */
+  static resolveSlotServiceDate(slot) {
+    if (!slot) {
+      return getKolkataDateString();
+    }
+    if (typeof slot.dateStr === 'string' && isValidDateString(slot.dateStr.trim())) {
+      return slot.dateStr.trim();
+    }
+    if (slot.date) {
+      return getKolkataDateString(slot.date);
+    }
+    return null;
+  }
+
   /**
    * CUSTOMER: Calculate live checkout summary
    * POST /api/v1/orders/checkout-summary
@@ -131,7 +148,16 @@ class OrderController {
 
       // 5. Fetch Live Product Records & Validate Stock and Daily Menu Availability
       const todayStr = getKolkataDateString();
-      const dailyMenu = await DailyMenu.findOne({ date: todayStr, isPublished: true }).lean();
+      const serviceDate = slot ? OrderController.resolveSlotServiceDate(slot) : todayStr;
+      if (!serviceDate) {
+        return res.status(400).json({
+          success: false,
+          message: 'Delivery slot is missing date information.',
+        });
+      }
+      const isTodayService = serviceDate === todayStr;
+
+      const dailyMenu = await DailyMenu.findOne({ date: serviceDate, isPublished: true }).lean();
       const dailyMap = new Map();
       if (dailyMenu && Array.isArray(dailyMenu.items)) {
         dailyMenu.items.forEach((it) => {
@@ -151,7 +177,7 @@ class OrderController {
 
       const dailyInvMap = await DailyInventoryService.getInventoryMapForDate(
         productIds,
-        todayStr
+        serviceDate
       );
 
       let itemTotalPaise = 0;
@@ -175,14 +201,16 @@ class OrderController {
           });
         }
 
-        const isAvailableToday =
+        const isAvailableForDate =
           !isManuallyDisabled &&
           (!dailyMap.has(prod._id.toString()) || dailyMap.get(prod._id.toString()) === true);
 
-        if (!isAvailableToday) {
+        if (!isAvailableForDate) {
           return res.status(400).json({
             success: false,
-            message: `"${prod.name}" is not available on today's menu`,
+            message: isTodayService
+              ? `"${prod.name}" is not available on today's menu`
+              : `"${prod.name}" is not available on the menu for ${serviceDate}`,
           });
         }
 
@@ -193,14 +221,18 @@ class OrderController {
             code: 'ITEM_CAPACITY_EXCEEDED',
             message:
               effectiveAvailable <= 0
-                ? `"${prod.name}" is sold out for today. Please remove it from your cart.`
-                : `Insufficient stock for "${prod.name}". Only ${effectiveAvailable} packet(s) available for today. (Requested: ${item.quantity})`,
+                ? isTodayService
+                  ? `"${prod.name}" is sold out for today. Please remove it from your cart.`
+                  : `"${prod.name}" is sold out for ${serviceDate}. Please remove it from your cart.`
+                : isTodayService
+                ? `Insufficient stock for "${prod.name}". Only ${effectiveAvailable} packet(s) available for today. (Requested: ${item.quantity})`
+                : `Insufficient stock for "${prod.name}". Only ${effectiveAvailable} packet(s) available for ${serviceDate}. (Requested: ${item.quantity})`,
             data: {
               productId: prod._id,
               productName: prod.name,
               requestedQuantity: item.quantity,
               availableQuantity: effectiveAvailable,
-              serviceDate: todayStr,
+              serviceDate,
             },
           });
         }
@@ -410,6 +442,7 @@ class OrderController {
           zoneName: zone ? zone.name : null,
           pincode: cleanPin,
           deliverySlot: slot,
+          serviceDate,
           coupon: appliedCoupon,
           couponDiscount: couponDiscountPaise / 100,
           deliveryCharge: deliveryChargePaise / 100,
@@ -567,9 +600,42 @@ class OrderController {
       });
     }
 
-    // Resolve daily menu availability for today
+    // Resolve and validate delivery slot service date before pre-warming daily inventory
     const todayStr = getKolkataDateString();
-    const dailyMenu = await DailyMenu.findOne({ date: todayStr, isPublished: true }).lean();
+    let preSlot = null;
+    if (deliverySlotId) {
+      if (!mongoose.Types.ObjectId.isValid(deliverySlotId)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid delivery slot ID format',
+        });
+      }
+      preSlot = await DeliverySlot.findOne({ _id: deliverySlotId, isActive: true }).lean();
+      if (!preSlot) {
+        return res.status(400).json({
+          success: false,
+          message: 'Selected delivery slot is full, inactive, or unavailable',
+        });
+      }
+      const preSlotValidation = await DeliverySlotService.validateSlotForBooking(preSlot);
+      if (!preSlotValidation.isValid) {
+        return res.status(400).json({
+          success: false,
+          message: preSlotValidation.message,
+        });
+      }
+    }
+
+    const serviceDate = preSlot ? OrderController.resolveSlotServiceDate(preSlot) : todayStr;
+    if (!serviceDate) {
+      return res.status(400).json({
+        success: false,
+        message: 'Delivery slot is missing date information.',
+      });
+    }
+
+    // Resolve daily menu availability for the selected service date
+    const dailyMenu = await DailyMenu.findOne({ date: serviceDate, isPublished: true }).lean();
     const dailyMap = new Map();
     if (dailyMenu && Array.isArray(dailyMenu.items)) {
       dailyMenu.items.forEach((it) => {
@@ -608,9 +674,14 @@ class OrderController {
       });
     }
 
-    for (const it of preCart.items) {
-      await DailyInventoryService.getOrCreateDailyInventory(it.product, todayStr);
-    }
+    const uniquePreCartProductIds = Array.from(
+      new Set(preCart.items.map((it) => String(it.product)).filter(Boolean))
+    );
+    await Promise.all(
+      uniquePreCartProductIds.map((pid) =>
+        DailyInventoryService.getOrCreateDailyInventory(pid, serviceDate)
+      )
+    );
 
     const maxRetries = 10;
     let attempt = 0;
@@ -629,31 +700,22 @@ class OrderController {
       let customerUsageCount = 0;
 
       try {
-        // 0. Atomic serialization gate against admin ordering availability toggle
-        // Ensures order creation serializes with concurrent admin updates to ORDER_ACCEPTANCE_ENABLED
-        const gateOpts = session ? { returnDocument: 'after', session } : { returnDocument: 'after' };
-        const orderingGate = await SystemSetting.findOneAndUpdate(
-          { key: 'ORDER_ACCEPTANCE_ENABLED', value: true },
-          { $set: { lastOrderCheckAt: new Date() } },
-          gateOpts
-        );
+        // 0. Read-only check against admin ordering availability toggle inside transaction
+        // Avoids hot-document write contention across concurrent checkouts.
+        const currentSetting = session
+          ? await SystemSetting.findOne({ key: 'ORDER_ACCEPTANCE_ENABLED' }).session(session).lean()
+          : await SystemSetting.findOne({ key: 'ORDER_ACCEPTANCE_ENABLED' }).lean();
 
-        if (!orderingGate) {
-          const currentSetting = session
-            ? await SystemSetting.findOne({ key: 'ORDER_ACCEPTANCE_ENABLED' }).session(session)
-            : await SystemSetting.findOne({ key: 'ORDER_ACCEPTANCE_ENABLED' });
-
-          if (currentSetting && currentSetting.value === false) {
-            if (session) {
-              await session.abortTransaction();
-              session.endSession();
-            }
-            return res.status(503).json({
-              success: false,
-              code: 'ORDERING_DISABLED',
-              message: "We're not accepting new orders right now. Please check back later.",
-            });
+        if (currentSetting && currentSetting.value === false) {
+          if (session) {
+            await session.abortTransaction();
+            session.endSession();
           }
+          return res.status(503).json({
+            success: false,
+            code: 'ORDERING_DISABLED',
+            message: "We're not accepting new orders right now. Please check back later.",
+          });
         }
 
         // 3. Atomically allocate Delivery Slot capacity (if provided)
@@ -770,18 +832,26 @@ class OrderController {
           if (!prod.isAvailable) {
             throw new Error(`"${prod.name}" is currently unavailable and cannot be ordered. Please remove it from your cart.`);
           }
-          const isAvailableToday =
+          const effectiveServiceDate = slot ? OrderController.resolveSlotServiceDate(slot) : serviceDate;
+          if (!effectiveServiceDate) {
+            throw new Error('Delivery slot is missing date information.');
+          }
+          const isAvailableForDate =
             Boolean(prod.isAvailable) &&
             (!dailyMap.has(prod._id.toString()) || dailyMap.get(prod._id.toString()) === true);
-          if (!isAvailableToday) {
-            throw new Error(`"${prod.name}" is not available on today's menu`);
+          if (!isAvailableForDate) {
+            throw new Error(
+              effectiveServiceDate === todayStr
+                ? `"${prod.name}" is not available on today's menu`
+                : `"${prod.name}" is not available on the menu for ${effectiveServiceDate}`
+            );
           }
         }
 
         let itemTotalPaise = 0;
         const itemSnapshots = [];
 
-        const serviceDateToday = getKolkataDateString();
+        const effectiveServiceDate = slot ? OrderController.resolveSlotServiceDate(slot) : serviceDate;
         const aggregatedReserveMap = new Map();
         for (const it of cart.items) {
           const pid = it.product.toString();
@@ -798,13 +868,13 @@ class OrderController {
         });
 
         // Atomic reservation on DailyInventory with concurrency protection
-        await DailyInventoryService.reserveStockAtomic(itemsToReserve, serviceDateToday, session);
+        await DailyInventoryService.reserveStockAtomic(itemsToReserve, effectiveServiceDate, session);
 
         for (const it of itemsToReserve) {
           reservedStockItems.push({
             productId: it.productId,
             quantity: it.quantity,
-            serviceDate: serviceDateToday,
+            serviceDate: effectiveServiceDate,
           });
         }
 
@@ -1004,6 +1074,11 @@ class OrderController {
           deliveryAddress: addressSnapshot,
           deliveryZone: zone._id,
           deliverySlot: slot ? slot._id : null,
+          deliveryDateStr: slot ? effectiveServiceDate : null,
+          deliverySlotKey: slot?.slotKey || null,
+          deliverySlotLabel: slot?.label || '',
+          deliverySlotStartTime: slot?.startTime || null,
+          deliverySlotEndTime: slot?.endTime || null,
           coupon: couponDoc ? couponDoc._id : null,
           couponDiscount: couponDiscountPaise / 100,
           itemTotal: itemTotalPaise / 100,
@@ -1518,7 +1593,10 @@ class OrderController {
       }
 
       // Exactly-once release of reserved product stock and daily inventory
-      const orderDateStr = getKolkataDateString(order.createdAt);
+      const orderDateStr =
+        order.deliveryDateStr && isValidDateString(order.deliveryDateStr)
+          ? order.deliveryDateStr
+          : getKolkataDateString(order.createdAt);
       const itemsToRelease = order.items
         .filter((it) => it.product && it.quantity)
         .map((it) => ({ productId: it.product, quantity: it.quantity }));
@@ -1624,12 +1702,16 @@ class OrderController {
       );
 
       if (cancelled) {
-        for (const item of cancelled.items) {
-          await Product.updateOne(
-            { _id: item.product },
-            { $inc: { stockQuantity: item.quantity } }
-          );
-        }
+        const orderDateStr =
+          cancelled.deliveryDateStr && isValidDateString(cancelled.deliveryDateStr)
+            ? cancelled.deliveryDateStr
+            : getKolkataDateString(cancelled.createdAt);
+        const itemsToRelease = (cancelled.items || [])
+          .filter((it) => it.product && it.quantity)
+          .map((it) => ({ productId: it.product, quantity: it.quantity }));
+        try {
+          await DailyInventoryService.releaseStockAtomic(itemsToRelease, orderDateStr);
+        } catch (_) {}
         if (cancelled.deliverySlot) {
           await DeliverySlot.updateOne(
             { _id: cancelled.deliverySlot },

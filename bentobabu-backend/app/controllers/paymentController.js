@@ -120,7 +120,8 @@ class PaymentController {
         { returnDocument: 'after' }
       );
       if (stockLock) {
-        const orderDateStr = getKolkataDateString(lockedOrder.createdAt);
+        const orderDateStr =
+          lockedOrder.deliveryDateStr || getKolkataDateString(lockedOrder.createdAt);
         const itemsToRelease = lockedOrder.items
           .filter((it) => it.product && it.quantity)
           .map((it) => ({ productId: it.product, quantity: it.quantity }));

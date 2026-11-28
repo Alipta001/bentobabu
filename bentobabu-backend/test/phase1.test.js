@@ -226,7 +226,7 @@ const runTests = async () => {
     const res = await makeRequest({
       hostname: host,
       port,
-      path: '/api/v1/health',
+      path: '/',
       method: 'GET',
     });
 

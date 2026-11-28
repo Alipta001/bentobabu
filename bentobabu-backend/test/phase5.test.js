@@ -140,6 +140,7 @@ const runTests = async () => {
 
   let activeZone = null;
   let inactiveZone = null;
+  let tomorrowStr = null;
 
   let address1 = null;
   let address2 = null;
@@ -1075,7 +1076,7 @@ const runTests = async () => {
     // Setup delivery slots for tomorrow
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
-    const tomorrowStr = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+    tomorrowStr = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
     const tomorrowDate = new Date(Date.UTC(tomorrow.getFullYear(), tomorrow.getMonth(), tomorrow.getDate(), 12, 0, 0));
 
     const slotAvailable = await DeliverySlot.create({
@@ -1123,6 +1124,44 @@ const runTests = async () => {
       isActive: true,
     });
 
+    // Materialize tomorrow's schedule via DateDeliverySchedule (REPLACE) so DeliverySlotService resolves these exact slots
+    const { DateDeliverySchedule } = require('../app/models');
+    await DateDeliverySchedule.findOneAndUpdate(
+      { date: tomorrowStr },
+      {
+        date: tomorrowStr,
+        isClosed: false,
+        overrideMode: 'REPLACE',
+        customSlots: [
+          {
+            slotKey: 'lunch-test',
+            label: 'Lunch Window (12:30 PM - 1:30 PM)',
+            startTime: '12:30',
+            endTime: '13:30',
+            capacity: 10,
+            isActive: true,
+          },
+          {
+            slotKey: 'early-dinner-test',
+            label: 'Early Dinner (7:00 PM - 8:00 PM)',
+            startTime: '19:00',
+            endTime: '20:00',
+            capacity: 5,
+            isActive: true,
+          },
+          {
+            slotKey: 'late-night-test',
+            label: 'Late Night (10:00 PM - 11:00 PM)',
+            startTime: '22:00',
+            endTime: '23:00',
+            capacity: 10,
+            isActive: false,
+          },
+        ],
+      },
+      { upsert: true }
+    );
+
     // 31. Available slots are returned
     await test('31. Available slots are returned (GET /api/v1/delivery/slots)', async () => {
       const res = await makeRequest({
@@ -1135,9 +1174,9 @@ const runTests = async () => {
       assert.strictEqual(res.statusCode, 200);
       assert.strictEqual(res.body.success, true);
       assert.ok(Array.isArray(res.body.data));
-      const lunch = res.body.data.find((s) => s.id === slotAvailable.id);
+      const lunch = res.body.data.find((s) => s.slotKey === 'lunch-test');
       assert.ok(lunch, 'Lunch slot should be returned');
-      assert.strictEqual(lunch.remainingCapacity, 8);
+      assert.strictEqual(lunch.remainingCapacity, 10);
     });
 
     // 32. Full slots are excluded
@@ -1193,8 +1232,8 @@ const runTests = async () => {
       assert.strictEqual(res.body.success, false);
     });
 
-    // 36. Unserviceable PIN code cannot retrieve delivery slots
-    await test('36. Unserviceable PIN code cannot retrieve delivery slots (400 Bad Request)', async () => {
+    // 36. Unserviceable PIN code returns serviceable: false with empty slots
+    await test('36. Unserviceable PIN code returns serviceable: false and empty slots', async () => {
       const res = await makeRequest({
         hostname: host,
         port,
@@ -1202,12 +1241,16 @@ const runTests = async () => {
         method: 'GET',
       });
 
-      assert.strictEqual(res.statusCode, 400);
-      assert.strictEqual(res.body.success, false);
-      assert.ok(res.body.message.includes('not serviceable'));
+      assert.strictEqual(res.statusCode, 200);
+      assert.strictEqual(res.body.success, true);
+      assert.strictEqual(res.body.serviceable, false);
+      assert.strictEqual(res.body.state, 'UNSERVICEABLE');
+      assert.deepStrictEqual(res.body.data, []);
     });
   } finally {
     // Clean up temporary test data
+    const { DateDeliverySchedule } = require('../app/models');
+    await DateDeliverySchedule.deleteOne({ date: tomorrowStr }).catch(() => {});
     if (customer1) await User.deleteOne({ _id: customer1._id });
     if (customer2) await User.deleteOne({ _id: customer2._id });
     if (testCategory) await Category.deleteOne({ _id: testCategory._id });

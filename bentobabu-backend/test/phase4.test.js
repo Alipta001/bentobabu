@@ -758,8 +758,8 @@ const runTests = async () => {
       assert.strictEqual(found, undefined, 'Inactive product must be excluded from public listing');
     });
 
-    // 19. Unavailable products excluded from normal browsing
-    await test('19. Unavailable products excluded from normal browsing', async () => {
+    // 19. Unavailable products visible with isAvailable=false by default, excluded when isAvailable=true
+    await test('19. Unavailable products marked unavailable by default and excluded when isAvailable=true', async () => {
       const res = await makeRequest({
         hostname: host,
         port,
@@ -768,7 +768,17 @@ const runTests = async () => {
       });
 
       const found = res.body.data.find((p) => p.slug === 'out-of-stock-millet-upma');
-      assert.strictEqual(found, undefined, 'Unavailable product must be excluded by default');
+      assert.ok(found, 'Unavailable product should be returned for customer badge display');
+      assert.strictEqual(found.isAvailable, false, 'Unavailable product must have isAvailable=false');
+
+      const resAvailOnly = await makeRequest({
+        hostname: host,
+        port,
+        path: '/api/v1/products?isAvailable=true',
+        method: 'GET',
+      });
+      const foundAvail = resAvailOnly.body.data.find((p) => p.slug === 'out-of-stock-millet-upma');
+      assert.strictEqual(foundAvail, undefined, 'Unavailable product must be excluded when isAvailable=true');
     });
 
     // 20. Featured products endpoint
@@ -936,7 +946,7 @@ const runTests = async () => {
     });
 
     // 30. Maximum pagination limit enforcement
-    await test('30. Maximum pagination limit enforcement (capped at 50)', async () => {
+    await test('30. Maximum pagination limit enforcement (capped at 100)', async () => {
       const res = await makeRequest({
         hostname: host,
         port,
@@ -945,7 +955,7 @@ const runTests = async () => {
       });
 
       assert.strictEqual(res.statusCode, 200);
-      assert.strictEqual(res.body.pagination.limit, 50, 'Limit must be capped at 50');
+      assert.strictEqual(res.body.pagination.limit, 100, 'Limit must be capped at 100');
     });
   } finally {
     // Cleanup temporary test records

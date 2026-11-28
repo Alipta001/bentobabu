@@ -24,9 +24,21 @@ const connectDB = async (uri) => {
   const localFallbackUri = 'mongodb://127.0.0.1:27017/bentobabu';
   const sanitizedUri = sanitizeMongoUri(primaryUri);
 
+  const maxPoolSize = Math.max(
+    5,
+    Math.min(50, parseInt(process.env.MONGO_MAX_POOL_SIZE || '15', 10) || 15)
+  );
+  const minPoolSize = Math.max(
+    1,
+    Math.min(maxPoolSize, parseInt(process.env.MONGO_MIN_POOL_SIZE || '2', 10) || 2)
+  );
+
   try {
     const conn = await mongoose.connect(primaryUri, {
+      maxPoolSize,
+      minPoolSize,
       serverSelectionTimeoutMS: 15000,
+      socketTimeoutMS: 45000,
     });
     console.log(`[MongoDB] Connected successfully to host: ${conn.connection.host}, database: ${conn.connection.name}`);
 

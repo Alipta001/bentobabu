@@ -6,10 +6,39 @@
 
 const { createClient } = require('redis');
 
+const REDIS_COMMAND_TIMEOUT_MS = Math.max(
+  300,
+  parseInt(process.env.REDIS_COMMAND_TIMEOUT_MS || '2000', 10) || 2000
+);
+const PRODUCT_CACHE_VERSION_KEY = 'cache:products:version';
+
 let redisClient = null;
 let isConnected = false;
 let isConnecting = false;
 let connectionPromise = null;
+
+/**
+ * Runs a Redis promise with a strict upper time bound (.unref() timer prevents event-loop leaks).
+ */
+const runWithTimeout = (promise, timeoutMs = REDIS_COMMAND_TIMEOUT_MS, label = 'operation') => {
+  let timer = null;
+  const trackedPromise = Promise.resolve(promise);
+  // Prevent unhandledRejection if the underlying command rejects after the timeout wins
+  trackedPromise.catch(() => {});
+
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`Redis ${label} timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+    if (typeof timer.unref === 'function') {
+      timer.unref();
+    }
+  });
+
+  return Promise.race([trackedPromise, timeoutPromise]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+};
 
 /**
  * Initializes and connects the Redis client
@@ -36,6 +65,7 @@ const initRedis = async () => {
     try {
       const clientOptions = {
         url: redisUrl,
+        disableOfflineQueue: true,
         socket: {
           reconnectStrategy: (retries) => {
             // Exponential backoff capped at 3000ms with jitter, continuous retry
@@ -47,6 +77,7 @@ const initRedis = async () => {
             return delay;
           },
           connectTimeout: 5000,
+          timeout: REDIS_COMMAND_TIMEOUT_MS,
         },
       };
 
@@ -129,12 +160,16 @@ const disconnectRedis = async () => {
 };
 
 /**
- * Get value from Redis cache by key
+ * Get value from Redis cache by key (bounded by REDIS_COMMAND_TIMEOUT_MS)
  */
 const redisGet = async (key) => {
   if (!isRedisReady()) return null;
   try {
-    const data = await redisClient.get(key);
+    const data = await runWithTimeout(
+      redisClient.get(key),
+      REDIS_COMMAND_TIMEOUT_MS,
+      `GET ${key}`
+    );
     return data ? JSON.parse(data) : null;
   } catch (err) {
     console.error(`[Redis] Get failed for key "${key}":`, err.message);
@@ -143,17 +178,17 @@ const redisGet = async (key) => {
 };
 
 /**
- * Set value in Redis cache with TTL in seconds
+ * Set value in Redis cache with TTL in seconds (bounded by REDIS_COMMAND_TIMEOUT_MS)
  */
 const redisSet = async (key, value, ttlSeconds = 300) => {
   if (!isRedisReady()) return false;
   try {
     const serialized = JSON.stringify(value);
-    if (ttlSeconds && ttlSeconds > 0) {
-      await redisClient.set(key, serialized, { EX: ttlSeconds });
-    } else {
-      await redisClient.set(key, serialized);
-    }
+    const op =
+      ttlSeconds && ttlSeconds > 0
+        ? redisClient.set(key, serialized, { EX: ttlSeconds })
+        : redisClient.set(key, serialized);
+    await runWithTimeout(op, REDIS_COMMAND_TIMEOUT_MS, `SET ${key}`);
     return true;
   } catch (err) {
     console.error(`[Redis] Set failed for key "${key}":`, err.message);
@@ -162,14 +197,18 @@ const redisSet = async (key, value, ttlSeconds = 300) => {
 };
 
 /**
- * Delete one or more keys from Redis
+ * Delete one or more keys from Redis (bounded by REDIS_COMMAND_TIMEOUT_MS)
  */
 const redisDel = async (...keys) => {
   if (!isRedisReady() || keys.length === 0) return 0;
   try {
     const validKeys = keys.filter(Boolean);
     if (validKeys.length === 0) return 0;
-    return await redisClient.del(validKeys);
+    return await runWithTimeout(
+      redisClient.del(validKeys),
+      REDIS_COMMAND_TIMEOUT_MS,
+      'DEL'
+    );
   } catch (err) {
     console.error('[Redis] Del failed:', err.message);
     return 0;
@@ -177,7 +216,42 @@ const redisDel = async (...keys) => {
 };
 
 /**
- * Deletes keys matching a wildcard pattern using SCAN
+ * Returns the current O(1) product list cache version
+ */
+const getProductCacheVersion = async () => {
+  if (!isRedisReady()) return '1';
+  try {
+    const ver = await runWithTimeout(
+      redisClient.get(PRODUCT_CACHE_VERSION_KEY),
+      REDIS_COMMAND_TIMEOUT_MS,
+      'GET product cache version'
+    );
+    return ver || '1';
+  } catch {
+    return '1';
+  }
+};
+
+/**
+ * Atomically bumps product list cache version in O(1) so stale list keys are bypassed immediately
+ */
+const bumpProductCacheVersion = async () => {
+  if (!isRedisReady()) return null;
+  try {
+    return await runWithTimeout(
+      redisClient.incr(PRODUCT_CACHE_VERSION_KEY),
+      REDIS_COMMAND_TIMEOUT_MS,
+      'INCR product cache version'
+    );
+  } catch (err) {
+    console.error('[Redis] bumpProductCacheVersion failed:', err.message);
+    return null;
+  }
+};
+
+/**
+ * Deletes keys matching a wildcard pattern using bounded SCAN.
+ * For `cache:products:*`, also bumps O(1) product cache version first.
  */
 const redisDelPattern = async (pattern) => {
   if (!isRedisReady()) {
@@ -189,16 +263,32 @@ const redisDelPattern = async (pattern) => {
   }
   if (!isRedisReady()) return 0;
   try {
-    const keys = [];
-    for await (const chunk of redisClient.scanIterator({ MATCH: pattern, COUNT: 100 })) {
-      if (Array.isArray(chunk)) {
-        keys.push(...chunk);
-      } else if (typeof chunk === 'string') {
-        keys.push(chunk);
-      }
+    if (pattern === 'cache:products:*') {
+      await bumpProductCacheVersion();
     }
+
+    const keys = [];
+    const maxKeys = 500;
+    await runWithTimeout(
+      (async () => {
+        for await (const chunk of redisClient.scanIterator({ MATCH: pattern, COUNT: 100 })) {
+          if (Array.isArray(chunk)) {
+            keys.push(...chunk);
+          } else if (typeof chunk === 'string') {
+            keys.push(chunk);
+          }
+          if (keys.length >= maxKeys) break;
+        }
+      })(),
+      REDIS_COMMAND_TIMEOUT_MS,
+      `SCAN ${pattern}`
+    );
     if (keys.length > 0) {
-      return await redisClient.del(keys);
+      return await runWithTimeout(
+        redisClient.del(keys),
+        REDIS_COMMAND_TIMEOUT_MS,
+        `DEL pattern ${pattern}`
+      );
     }
     return 0;
   } catch (err) {
@@ -237,9 +327,17 @@ const recordFailedLogin = async (identifier) => {
   if (isRedisReady()) {
     try {
       const key = `${FAILED_LOGIN_PREFIX}${cleanId}`;
-      const count = await redisClient.incr(key);
+      const count = await runWithTimeout(
+        redisClient.incr(key),
+        REDIS_COMMAND_TIMEOUT_MS,
+        'INCR failedLogin'
+      );
       if (count === 1) {
-        await redisClient.expire(key, FAILED_LOGIN_WINDOW_SEC);
+        await runWithTimeout(
+          redisClient.expire(key, FAILED_LOGIN_WINDOW_SEC),
+          REDIS_COMMAND_TIMEOUT_MS,
+          'EXPIRE failedLogin'
+        );
       }
       return {
         count,
@@ -279,9 +377,19 @@ const checkFailedLoginStatus = async (identifier) => {
   if (isRedisReady()) {
     try {
       const key = `${FAILED_LOGIN_PREFIX}${cleanId}`;
-      const val = await redisClient.get(key);
+      const val = await runWithTimeout(
+        redisClient.get(key),
+        REDIS_COMMAND_TIMEOUT_MS,
+        'GET failedLogin'
+      );
       const count = parseInt(val || '0', 10);
-      const ttl = count >= MAX_FAILED_ATTEMPTS ? await redisClient.ttl(key) : 0;
+      const ttl = count >= MAX_FAILED_ATTEMPTS
+        ? await runWithTimeout(
+            redisClient.ttl(key),
+            REDIS_COMMAND_TIMEOUT_MS,
+            'TTL failedLogin'
+          )
+        : 0;
       return {
         isLocked: count >= MAX_FAILED_ATTEMPTS,
         count,
@@ -323,7 +431,11 @@ const clearFailedLogin = async (identifier) => {
   if (isRedisReady()) {
     try {
       const key = `${FAILED_LOGIN_PREFIX}${cleanId}`;
-      await redisClient.del(key);
+      await runWithTimeout(
+        redisClient.del(key),
+        REDIS_COMMAND_TIMEOUT_MS,
+        'DEL failedLogin'
+      );
     } catch (err) {
       console.error('[Redis] clearFailedLogin error:', err.message);
     }
@@ -344,6 +456,10 @@ module.exports = {
   redisSet,
   redisDel,
   redisDelPattern,
+  getProductCacheVersion,
+  bumpProductCacheVersion,
+  runWithTimeout,
+  REDIS_COMMAND_TIMEOUT_MS,
   recordFailedLogin,
   checkFailedLoginStatus,
   clearFailedLogin,

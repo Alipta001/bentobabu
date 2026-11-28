@@ -143,8 +143,8 @@ const runTests = async () => {
   let adminToken = null;
 
   try {
-    // 1. Successful customer registration
-    await test('1. Successful customer registration (sets HttpOnly cookies, no JWT in JSON response)', async () => {
+    // 1. Successful customer registration (OTP-first: returns challenge, then verify & login)
+    await test('1. Successful customer registration (OTP challenge, then login sets HttpOnly cookies)', async () => {
       const res = await makeRequest(
         {
           hostname: host,
@@ -163,15 +163,33 @@ const runTests = async () => {
 
       assert.strictEqual(res.statusCode, 201);
       assert.strictEqual(res.body.success, true);
-      assert.strictEqual(res.body.data.user.email, testEmail1);
-      assert.strictEqual(res.body.data.user.role, 'CUSTOMER');
+      assert.strictEqual(res.body.data.requiresVerification, true);
+      assert.ok(res.body.data.challengeId, 'challengeId must be returned');
       assert.strictEqual(res.body.data.accessToken, undefined, 'Access token must NOT be in JSON response body');
+      assert.strictEqual(extractCookie(res, 'bb_customer_access_token'), null, 'No premature access cookie before verification');
 
-      registeredUser1 = res.body.data.user;
-      authToken1 = extractCookie(res, 'bb_access_token');
-      assert.ok(authToken1, 'HttpOnly access cookie bb_access_token must be set on registration');
-      refreshCookie1 = extractCookie(res, 'bb_refresh_token');
-      assert.ok(refreshCookie1, 'HttpOnly refresh cookie bb_refresh_token must be set on registration');
+      registeredUser1 = await User.findOneAndUpdate(
+        { email: testEmail1 },
+        { $set: { isEmailVerified: true, isPhoneVerified: true } },
+        { returnDocument: 'after' }
+      );
+      assert.ok(registeredUser1, 'Registered user must exist in MongoDB');
+
+      const loginRes = await makeRequest(
+        {
+          hostname: host,
+          port,
+          path: '/api/v1/auth/login',
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+        },
+        { identifier: testEmail1, password: testPassword }
+      );
+      assert.strictEqual(loginRes.statusCode, 200);
+      authToken1 = extractCookie(loginRes, 'bb_customer_access_token');
+      assert.ok(authToken1, 'HttpOnly access cookie bb_customer_access_token must be set on login');
+      refreshCookie1 = extractCookie(loginRes, 'bb_customer_refresh_token');
+      assert.ok(refreshCookie1, 'HttpOnly refresh cookie bb_customer_refresh_token must be set on login');
     });
 
     // 2. Duplicate email rejection
@@ -276,7 +294,7 @@ const runTests = async () => {
         port,
         path: '/api/v1/auth/me',
         method: 'GET',
-        headers: { Cookie: `bb_access_token=${authToken1}` },
+        headers: { Cookie: `bb_customer_access_token=${authToken1}` },
       });
 
       assert.strictEqual(res.statusCode, 200);
@@ -302,10 +320,10 @@ const runTests = async () => {
       );
       assert.strictEqual(resEmail.statusCode, 200);
       assert.strictEqual(resEmail.body.data.accessToken, undefined, 'Access token must NOT be in JSON response body');
-      const emailAccessCookie = extractCookie(resEmail, 'bb_access_token');
-      assert.ok(emailAccessCookie, 'bb_access_token cookie must be present on email login');
-      const emailCookie = extractCookie(resEmail, 'bb_refresh_token');
-      assert.ok(emailCookie, 'bb_refresh_token cookie must be present on email login');
+      const emailAccessCookie = extractCookie(resEmail, 'bb_customer_access_token');
+      assert.ok(emailAccessCookie, 'bb_customer_access_token cookie must be present on email login');
+      const emailCookie = extractCookie(resEmail, 'bb_customer_refresh_token');
+      assert.ok(emailCookie, 'bb_customer_refresh_token cookie must be present on email login');
 
       // Login with phone
       const resPhone = await makeRequest(
@@ -323,8 +341,8 @@ const runTests = async () => {
       );
       assert.strictEqual(resPhone.statusCode, 200);
       assert.strictEqual(resPhone.body.data.accessToken, undefined, 'Access token must NOT be in JSON response body');
-      const phoneAccessCookie = extractCookie(resPhone, 'bb_access_token');
-      assert.ok(phoneAccessCookie, 'bb_access_token cookie must be present on phone login');
+      const phoneAccessCookie = extractCookie(resPhone, 'bb_customer_access_token');
+      assert.ok(phoneAccessCookie, 'bb_customer_access_token cookie must be present on phone login');
     });
 
     // 8. Incorrect password rejection
@@ -379,7 +397,7 @@ const runTests = async () => {
         port,
         path: '/api/v1/auth/me',
         method: 'GET',
-        headers: { Cookie: `bb_access_token=${authToken1}` },
+        headers: { Cookie: `bb_customer_access_token=${authToken1}` },
       });
       assert.strictEqual(res.statusCode, 200);
       assert.strictEqual(res.body.success, true);
@@ -405,7 +423,7 @@ const runTests = async () => {
         port,
         path: '/api/v1/auth/me',
         method: 'GET',
-        headers: { Cookie: 'bb_access_token=totally_invalid_jwt_token_string' },
+        headers: { Cookie: 'bb_customer_access_token=totally_invalid_jwt_token_string' },
       });
       assert.strictEqual(res.statusCode, 401);
       assert.strictEqual(res.body.success, false);
@@ -427,7 +445,7 @@ const runTests = async () => {
         port,
         path: '/api/v1/auth/me',
         method: 'GET',
-        headers: { Cookie: `bb_access_token=${expiredToken}` },
+        headers: { Cookie: `bb_customer_access_token=${expiredToken}` },
       });
       assert.strictEqual(res.statusCode, 401);
       assert.ok(res.body.message.includes('expired'));
@@ -445,7 +463,7 @@ const runTests = async () => {
         path: '/api/v1/auth/refresh',
         method: 'POST',
         headers: {
-          Cookie: `bb_refresh_token=${refreshCookie1}`,
+          Cookie: `bb_customer_refresh_token=${refreshCookie1}`,
           'X-CSRF-Token': csrfToken,
         },
       });
@@ -454,10 +472,10 @@ const runTests = async () => {
       assert.strictEqual(res.body.success, true);
       assert.strictEqual(res.body.data.accessToken, undefined, 'Access token must NOT be returned in JSON body on refresh');
 
-      rotatedAccessToken = extractCookie(res, 'bb_access_token');
+      rotatedAccessToken = extractCookie(res, 'bb_customer_access_token');
       assert.ok(rotatedAccessToken, 'New rotated access cookie must be present');
 
-      rotatedRefreshToken = extractCookie(res, 'bb_refresh_token');
+      rotatedRefreshToken = extractCookie(res, 'bb_customer_refresh_token');
       assert.ok(rotatedRefreshToken, 'New rotated refresh cookie must be present');
       assert.notStrictEqual(rotatedRefreshToken, refreshCookie1, 'Rotated refresh token must differ from old token');
     });
@@ -471,12 +489,12 @@ const runTests = async () => {
         path: '/api/v1/auth/refresh',
         method: 'POST',
         headers: {
-          Cookie: `bb_refresh_token=${refreshCookie1}`, // old token
+          Cookie: `bb_customer_refresh_token=${refreshCookie1}`, // old token
           'X-CSRF-Token': csrfToken,
         },
       });
 
-      assert.strictEqual(res.statusCode, 401);
+      assert.strictEqual(res.statusCode, 409);
       assert.strictEqual(res.body.success, false);
     });
 
@@ -493,7 +511,7 @@ const runTests = async () => {
         path: '/api/v1/auth/refresh',
         method: 'POST',
         headers: {
-          Cookie: `bb_refresh_token=${rotatedRefreshToken}`,
+          Cookie: `bb_customer_refresh_token=${rotatedRefreshToken}`,
           'X-CSRF-Token': csrfToken,
         },
       });
@@ -515,8 +533,8 @@ const runTests = async () => {
         },
         { identifier: testEmail1, password: testPassword }
       );
-      const activeCookie = extractCookie(freshLogin, 'bb_refresh_token');
-      const activeAccessCookie = extractCookie(freshLogin, 'bb_access_token');
+      const activeCookie = extractCookie(freshLogin, 'bb_customer_refresh_token');
+      const activeAccessCookie = extractCookie(freshLogin, 'bb_customer_access_token');
       const { csrfToken } = await getTestCsrf();
 
       const logoutRes = await makeRequest({
@@ -525,7 +543,7 @@ const runTests = async () => {
         path: '/api/v1/auth/logout',
         method: 'POST',
         headers: {
-          Cookie: `bb_refresh_token=${activeCookie}; bb_access_token=${activeAccessCookie}`,
+          Cookie: `bb_customer_refresh_token=${activeCookie}; bb_customer_access_token=${activeAccessCookie}`,
           'X-CSRF-Token': csrfToken,
         },
       });
@@ -538,7 +556,7 @@ const runTests = async () => {
         path: '/api/v1/auth/refresh',
         method: 'POST',
         headers: {
-          Cookie: `bb_refresh_token=${activeCookie}`,
+          Cookie: `bb_customer_refresh_token=${activeCookie}`,
           'X-CSRF-Token': csrfToken,
         },
       });
@@ -558,8 +576,8 @@ const runTests = async () => {
         },
         { identifier: testEmail1, password: testPassword }
       );
-      const cookie1 = extractCookie(login1, 'bb_refresh_token');
-      const token1 = extractCookie(login1, 'bb_access_token');
+      const cookie1 = extractCookie(login1, 'bb_customer_refresh_token');
+      const token1 = extractCookie(login1, 'bb_customer_access_token');
 
       // Create session 2
       const login2 = await makeRequest(
@@ -572,7 +590,7 @@ const runTests = async () => {
         },
         { identifier: testEmail1, password: testPassword }
       );
-      const cookie2 = extractCookie(login2, 'bb_refresh_token');
+      const cookie2 = extractCookie(login2, 'bb_customer_refresh_token');
 
       // Call logout-all
       const { csrfToken } = await getTestCsrf();
@@ -582,7 +600,7 @@ const runTests = async () => {
         path: '/api/v1/auth/logout-all',
         method: 'POST',
         headers: {
-          Cookie: `bb_access_token=${token1}`,
+          Cookie: `bb_customer_access_token=${token1}`,
           'X-CSRF-Token': csrfToken,
         },
       });
@@ -595,7 +613,7 @@ const runTests = async () => {
         path: '/api/v1/auth/refresh',
         method: 'POST',
         headers: {
-          Cookie: `bb_refresh_token=${cookie1}`,
+          Cookie: `bb_customer_refresh_token=${cookie1}`,
           'X-CSRF-Token': csrfToken,
         },
       });
@@ -607,7 +625,7 @@ const runTests = async () => {
         path: '/api/v1/auth/refresh',
         method: 'POST',
         headers: {
-          Cookie: `bb_refresh_token=${cookie2}`,
+          Cookie: `bb_customer_refresh_token=${cookie2}`,
           'X-CSRF-Token': csrfToken,
         },
       });
@@ -627,14 +645,14 @@ const runTests = async () => {
         },
         { identifier: testEmail1, password: testPassword }
       );
-      const customerToken = extractCookie(login, 'bb_access_token');
+      const customerToken = extractCookie(login, 'bb_customer_access_token');
 
       const res = await makeRequest({
         hostname: host,
         port,
         path: '/api/v1/auth/admin-test',
         method: 'GET',
-        headers: { Cookie: `bb_access_token=${customerToken}` },
+        headers: { Cookie: `bb_customer_access_token=${customerToken}` },
       });
 
       assert.strictEqual(res.statusCode, 403);
@@ -666,14 +684,14 @@ const runTests = async () => {
         },
         { identifier: adminUser.email, password: testPassword }
       );
-      adminToken = extractCookie(loginRes, 'bb_access_token');
+      adminToken = extractCookie(loginRes, 'bb_admin_access_token');
 
       const res = await makeRequest({
         hostname: host,
         port,
         path: '/api/v1/auth/admin-test',
         method: 'GET',
-        headers: { Cookie: `bb_access_token=${adminToken}` },
+        headers: { Cookie: `bb_admin_access_token=${adminToken}` },
       });
 
       assert.strictEqual(res.statusCode, 200);
@@ -701,10 +719,10 @@ const runTests = async () => {
       );
 
       assert.strictEqual(res.statusCode, 201);
-      assert.strictEqual(res.body.data.user.role, 'CUSTOMER', 'Role must be forced to CUSTOMER');
+      assert.strictEqual(res.body.data.requiresVerification, true);
 
-      const savedUser = await User.findById(res.body.data.user.id);
-      assert.strictEqual(savedUser.role, 'CUSTOMER');
+      const savedUser = await User.findOne({ email: testEmail2 });
+      assert.strictEqual(savedUser.role, 'CUSTOMER', 'Role must be forced to CUSTOMER');
     });
 
     // 22. Profile updates cannot change role or account status
@@ -720,7 +738,7 @@ const runTests = async () => {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
-            Cookie: `bb_access_token=${authToken1}`,
+            Cookie: `bb_customer_access_token=${authToken1}`,
             'X-CSRF-Token': csrfToken,
           },
         },
@@ -739,7 +757,7 @@ const runTests = async () => {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
-            Cookie: `bb_access_token=${authToken1}`,
+            Cookie: `bb_customer_access_token=${authToken1}`,
             'X-CSRF-Token': csrfToken,
           },
         },

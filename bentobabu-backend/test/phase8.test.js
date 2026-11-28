@@ -248,6 +248,19 @@ const runTests = async () => {
       isActive: true,
     });
 
+    const { DeliveryPartnerPresence } = require('../app/models');
+    await DeliveryPartnerPresence.findOneAndUpdate(
+      { user: deliveryUser._id },
+      {
+        user: deliveryUser._id,
+        accountStatus: 'ACTIVE',
+        availabilityStatus: 'ONLINE',
+        currentOrderId: null,
+        lastHeartbeat: new Date(),
+      },
+      { upsert: true }
+    );
+
     const kitchenUser = await User.create({
       name: 'Chef Babu',
       email: 'chef.babu@bento.in',
@@ -380,26 +393,36 @@ const runTests = async () => {
       }
     });
 
-    // 3. Email Utility: Missing SMTP configuration skips gracefully
-    await test('3. Missing SMTP transporter configuration skips delivery safely without throwing', async () => {
-      setTransporter(null); // Simulate unconfigured SMTP
-      const res = await sendEmail({
-        to: 'test@example.com',
-        subject: 'Test',
-        html: '<p>Test</p>',
-        text: 'Test',
-      });
-      assert.strictEqual(res.success, false);
-      assert.strictEqual(res.skipped, true);
-      assert.ok(res.error.includes('SMTP host is not configured'));
-
-      // Restore mock transporter
-      setTransporter({
-        sendMail: async (mailOptions) => {
-          sentEmails.push(mailOptions);
-          return { messageId: `mock_email_${Date.now()}` };
-        },
-      });
+    // 3. Email Utility: Missing email provider credentials skips gracefully
+    await test('3. Missing email provider configuration skips delivery safely without throwing', async () => {
+      const { EmailService } = require('../app/services/email/emailService');
+      const prevResendKey = process.env.RESEND_API_KEY;
+      EmailService.resetProvider();
+      EmailService.setProvider('resend');
+      delete process.env.RESEND_API_KEY;
+      try {
+        setTransporter(null); // Simulate unconfigured SMTP/Resend
+        const res = await sendEmail({
+          to: 'test@example.com',
+          subject: 'Test',
+          html: '<p>Test</p>',
+          text: 'Test',
+        });
+        assert.strictEqual(res.success, false);
+        assert.strictEqual(res.skipped, true);
+      } finally {
+        if (prevResendKey !== undefined) {
+          process.env.RESEND_API_KEY = prevResendKey;
+        }
+        EmailService.resetProvider();
+        // Restore mock transporter
+        setTransporter({
+          sendMail: async (mailOptions) => {
+            sentEmails.push(mailOptions);
+            return { messageId: `mock_email_${Date.now()}` };
+          },
+        });
+      }
     });
 
     // 4. WhatsApp Utility: Phone number formatting & template mapping
@@ -736,6 +759,15 @@ const runTests = async () => {
 
     // 17. Business Event Trigger: Delivery Dispatch (OUT_FOR_DELIVERY) & Delivery (ORDER_DELIVERED)
     await test('17. Delivery operations trigger OUT_FOR_DELIVERY and ORDER_DELIVERED notifications', async () => {
+      // 0. Rider accepts ready order
+      const acceptRes = await makeRequest({
+        method: 'PATCH',
+        path: `/api/v1/operations/delivery/orders/${placedOrderId}/status`,
+        headers: { Authorization: `Bearer ${deliveryToken}` },
+        body: { status: 'RIDER_ACCEPTED' },
+      });
+      assert.strictEqual(acceptRes.status, 200);
+
       // 1. Dispatch order OUT_FOR_DELIVERY
       const dispatchRes = await makeRequest({
         method: 'PATCH',
@@ -873,6 +905,8 @@ const runTests = async () => {
 
     // 20. Notification Failure Isolation: Notification failure does not break order placement
     await test('20. Notification failures are safely isolated and do not crash or roll back orders', async () => {
+      const { EmailService } = require('../app/services/email/emailService');
+      EmailService.setProvider('resend');
       // Temporarily simulate failing transporter
       setTransporter({
         sendMail: async () => {
@@ -912,7 +946,8 @@ const runTests = async () => {
       assert.strictEqual(failedEmailNotif.status, 'FAILED');
       assert.ok(failedEmailNotif.lastError.includes('Simulated fatal SMTP socket'));
 
-      // Restore working mock transporter
+      // Restore working mock transporter & provider
+      EmailService.resetProvider();
       setTransporter({
         sendMail: async (mailOptions) => {
           sentEmails.push(mailOptions);

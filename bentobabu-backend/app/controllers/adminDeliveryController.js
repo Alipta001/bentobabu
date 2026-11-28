@@ -10,6 +10,7 @@ const { normalizePincode } = require('../utils/pincode');
 const DeliverySlotService = require('../services/deliverySlotService');
 const { redisDelPattern } = require('../config/redis');
 const {
+  getKolkataDateString,
   isValidDateString,
   getDayOfWeek,
   getDayName,
@@ -824,6 +825,13 @@ class AdminDeliveryController {
       const cleanDate = typeof date === 'string' && isValidDateString(date.trim())
         ? date.trim()
         : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(date));
+
+      if (cleanDate < getKolkataDateString()) {
+        return res.status(400).json({
+          success: false,
+          message: 'Cannot create delivery slot for a past date',
+        });
+      }
 
       const slotDate = new Date(cleanDate + 'T00:00:00.000Z');
 

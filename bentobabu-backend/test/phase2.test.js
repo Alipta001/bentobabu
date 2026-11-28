@@ -122,16 +122,23 @@ const runTests = async () => {
 
   // 3. Test required-field validation
   await test('3. Test required-field validation', async () => {
-    // User without email and password
-    const badUser = new User({ name: 'Test' });
+    // User without name and email
+    const badUser = new User({});
+    await expectValidationError(badUser, 'name');
     await expectValidationError(badUser, 'email');
-    await expectValidationError(badUser, 'phone');
-    await expectValidationError(badUser, 'password');
 
-    // Product without price and category
+    // Email-only User without phone/password is valid (phone & password are optional for email-only / OAuth)
+    const emailOnlyUser = new User({ name: 'Email Only', email: 'emailonly@bento.in' });
+    await emailOnlyUser.validate();
+
+    // Invalid phone format still fails validation
+    const badPhoneUser = new User({ name: 'Bad Phone', email: 'badphone@bento.in', phone: '123' });
+    await expectValidationError(badPhoneUser, 'phone');
+
+    // Product without price and description
     const badProduct = new Product({ name: 'No Price Dish', slug: 'no-price' });
     await expectValidationError(badProduct, 'price');
-    await expectValidationError(badProduct, 'category');
+    await expectValidationError(badProduct, 'description');
 
     // Order without items
     const badOrder = new Order({ orderNumber: 'BB-NO-ITEMS', user: new mongoose.Types.ObjectId() });

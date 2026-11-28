@@ -4,11 +4,50 @@ import { notFound } from "next/navigation";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { ProductDetailView } from "@/components/product/ProductDetailView";
-import { productService } from "@/services/productService";
+import { normalizeProduct } from "@/services/productService";
+import { Product } from "@/types";
 
 interface ProductPageProps {
   params: Promise<{ slug: string }>;
   searchParams?: Promise<{ date?: string }>;
+}
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api/v1";
+
+async function fetchProductServer(slug: string, date?: string): Promise<Product | null> {
+  try {
+    const query = date ? `?date=${encodeURIComponent(date)}` : "";
+    const res = await fetch(
+      `${API_URL}/products/${encodeURIComponent(slug)}${query}`,
+      date
+        ? { cache: "no-store" }
+        : { next: { revalidate: 60, tags: [`product:${slug}`] } }
+    );
+    if (!res.ok) return null;
+    const raw = await res.json();
+    const item = raw?.data?.product || raw?.data || raw?.product || null;
+    return item ? normalizeProduct(item) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchRelatedServer(productId: string): Promise<Product[]> {
+  try {
+    const res = await fetch(
+      `${API_URL}/products?limit=6`,
+      { next: { revalidate: 60 } }
+    );
+    if (!res.ok) return [];
+    const raw = await res.json();
+    const list = Array.isArray(raw?.data) ? raw.data : raw?.data?.products || [];
+    return list
+      .map(normalizeProduct)
+      .filter((p: Product) => p.id !== productId)
+      .slice(0, 4);
+  } catch {
+    return [];
+  }
 }
 
 export async function generateMetadata({
@@ -17,7 +56,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const product = await productService.getBySlug(slug);
+  const product = await fetchProductServer(slug);
 
   if (!product) {
     return {
@@ -50,13 +89,13 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
   const { slug } = await params;
   const resolvedSearchParams = searchParams ? await searchParams : undefined;
   const deliveryDate = resolvedSearchParams?.date;
-  const product = await productService.getBySlug(slug, deliveryDate);
+  const product = await fetchProductServer(slug, deliveryDate);
 
   if (!product) {
     notFound();
   }
 
-  const related = await productService.getRelated(product.id);
+  const related = await fetchRelatedServer(product.id);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F3EA]">
@@ -70,4 +109,3 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
     </div>
   );
 }
-

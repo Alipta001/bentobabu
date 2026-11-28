@@ -460,7 +460,7 @@ class CancellationService {
 
     // 1. Release Inventory & Stock exactly once
     if (!order.cancellationRecovery?.stockRestored) {
-      const orderDateStr = getKolkataDateString(order.createdAt);
+      const orderDateStr = order.deliveryDateStr || getKolkataDateString(order.createdAt);
       const itemsToRelease = (order.items || [])
         .filter((it) => it.product && it.quantity)
         .map((it) => ({ productId: it.product, quantity: it.quantity }));

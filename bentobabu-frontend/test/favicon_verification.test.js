@@ -116,11 +116,11 @@ async function runTests() {
     const layoutPath = path.join(FRONTEND_DIR, 'app/layout.tsx');
     const source = fs.readFileSync(layoutPath, 'utf8');
 
+    assert.ok(source.includes('url: "/apple-icon.png"'), 'Must declare /apple-icon.png');
     assert.ok(source.includes('url: "/favicon.ico"'), 'Must declare /favicon.ico');
     assert.ok(source.includes('url: "/icon.png"'), 'Must declare /icon.png');
     assert.ok(source.includes('url: "/icon-192.png"'), 'Must declare /icon-192.png');
-    assert.ok(source.includes('url: "/apple-icon.png"'), 'Must declare /apple-icon.png');
-    assert.ok(source.includes('shortcut: "/favicon.ico"'), 'Must declare shortcut icon as /favicon.ico');
+    assert.ok(source.includes('shortcut: "/apple-icon.png"'), 'Must declare shortcut icon as /apple-icon.png');
   });
 
   await test('Legacy app/favicon.ico is removed to prevent hash query parameters and duplicate tags', () => {

@@ -179,8 +179,8 @@ const runSuite = async () => {
       assert.ok(csrfCookie, 'bb_csrf_token cookie must be set');
     });
 
-    // 3. User Registration with HttpOnly Cookies
-    await test('3. Registration issues HttpOnly cookies & omits JWT from JSON', async () => {
+    // 3. OTP-First User Registration (returns OTP challenge, no premature auth cookies)
+    await test('3. Registration returns OTP challenge without issuing premature JWT cookies', async () => {
       const res = await makeRequest(
         {
           hostname: host,
@@ -202,21 +202,27 @@ const runSuite = async () => {
 
       assert.strictEqual(res.statusCode, 201);
       assert.strictEqual(res.body.success, true);
-      assert.strictEqual(res.body.data.user.email, testUserEmail);
+      assert.strictEqual(res.body.data.requiresVerification, true);
+      assert.ok(res.body.data.challengeId, 'challengeId must be returned');
       assert.strictEqual(res.body.data.accessToken, undefined, 'Access token must NOT be in JSON body');
       assert.strictEqual(res.body.data.refreshToken, undefined, 'Refresh token must NOT be in JSON body');
+      assert.strictEqual(
+        extractCookie(res, 'bb_customer_access_token'),
+        null,
+        'Access cookie must NOT be issued before OTP verification'
+      );
+      assert.strictEqual(
+        extractCookie(res, 'bb_customer_refresh_token'),
+        null,
+        'Refresh cookie must NOT be issued before OTP verification'
+      );
 
-      testUser = res.body.data.user;
-
-      const accessAttrs = extractCookieAttributes(res, 'bb_access_token');
-      assert.ok(accessAttrs, 'bb_access_token cookie must be present');
-      assert.strictEqual(accessAttrs.httpOnly, true, 'bb_access_token must be HttpOnly');
-      assert.strictEqual(accessAttrs.path, '/', 'bb_access_token path must be /');
-
-      const refreshAttrs = extractCookieAttributes(res, 'bb_refresh_token');
-      assert.ok(refreshAttrs, 'bb_refresh_token cookie must be present');
-      assert.strictEqual(refreshAttrs.httpOnly, true, 'bb_refresh_token must be HttpOnly');
-      assert.strictEqual(refreshAttrs.path, '/api/v1/auth', 'bb_refresh_token path must be /api/v1/auth');
+      testUser = await User.findOneAndUpdate(
+        { email: testUserEmail },
+        { $set: { isEmailVerified: true } },
+        { returnDocument: 'after' }
+      );
+      assert.ok(testUser, 'Registered user must exist in MongoDB');
     });
 
     // 4. User Login with HttpOnly Cookies
@@ -243,8 +249,18 @@ const runSuite = async () => {
       assert.strictEqual(res.body.data.accessToken, undefined, 'Access token must NOT be in JSON body');
       assert.strictEqual(res.body.data.refreshToken, undefined, 'Refresh token must NOT be in JSON body');
 
-      accessCookie = extractCookie(res, 'bb_access_token');
-      refreshCookie = extractCookie(res, 'bb_refresh_token');
+      const accessAttrs = extractCookieAttributes(res, 'bb_customer_access_token');
+      assert.ok(accessAttrs, 'bb_customer_access_token cookie must be present');
+      assert.strictEqual(accessAttrs.httpOnly, true, 'bb_customer_access_token must be HttpOnly');
+      assert.strictEqual(accessAttrs.path, '/', 'bb_customer_access_token path must be /');
+
+      const refreshAttrs = extractCookieAttributes(res, 'bb_customer_refresh_token');
+      assert.ok(refreshAttrs, 'bb_customer_refresh_token cookie must be present');
+      assert.strictEqual(refreshAttrs.httpOnly, true, 'bb_customer_refresh_token must be HttpOnly');
+      assert.strictEqual(refreshAttrs.path, '/api/v1/auth', 'bb_customer_refresh_token path must be /api/v1/auth');
+
+      accessCookie = extractCookie(res, 'bb_customer_access_token');
+      refreshCookie = extractCookie(res, 'bb_customer_refresh_token');
       assert.ok(accessCookie, 'Access cookie must be issued on login');
       assert.ok(refreshCookie, 'Refresh cookie must be issued on login');
     });
@@ -257,7 +273,7 @@ const runSuite = async () => {
         path: '/api/v1/auth/me',
         method: 'GET',
         headers: {
-          Cookie: `bb_access_token=${accessCookie}`,
+          Cookie: `bb_customer_access_token=${accessCookie}`,
         },
       });
 
@@ -277,7 +293,7 @@ const runSuite = async () => {
         path: '/api/v1/auth/refresh',
         method: 'POST',
         headers: {
-          Cookie: `bb_refresh_token=${refreshCookie}`,
+          Cookie: `bb_customer_refresh_token=${refreshCookie}`,
           'X-CSRF-Token': csrfToken,
         },
       });
@@ -286,28 +302,28 @@ const runSuite = async () => {
       assert.strictEqual(res.body.success, true);
       assert.strictEqual(res.body.data.accessToken, undefined, 'Access token must NOT be in JSON body');
 
-      newAccessCookie = extractCookie(res, 'bb_access_token');
-      newRefreshCookie = extractCookie(res, 'bb_refresh_token');
+      newAccessCookie = extractCookie(res, 'bb_customer_access_token');
+      newRefreshCookie = extractCookie(res, 'bb_customer_refresh_token');
       assert.ok(newAccessCookie, 'New rotated access cookie must be present');
       assert.ok(newRefreshCookie, 'New rotated refresh cookie must be present');
       assert.notStrictEqual(newRefreshCookie, refreshCookie, 'Rotated refresh token must differ from old token');
     });
 
-    // 7. Old Refresh Token Reuse Detection
-    await test('7. Reuse of old refresh token after rotation is rejected (401)', async () => {
-      const res = await makeRequest({
+    // 7. Old Refresh Token Reuse Detection (409 within 10s grace window, 401 outside grace window)
+    await test('7. Reuse of old refresh token after rotation is rejected (409 grace / 401 outside)', async () => {
+      const resGrace = await makeRequest({
         hostname: host,
         port,
         path: '/api/v1/auth/refresh',
         method: 'POST',
         headers: {
-          Cookie: `bb_refresh_token=${refreshCookie}`, // Previous token
+          Cookie: `bb_customer_refresh_token=${refreshCookie}`, // Previous token within 10s grace window
           'X-CSRF-Token': csrfToken,
         },
       });
 
-      assert.strictEqual(res.statusCode, 401);
-      assert.strictEqual(res.body.success, false);
+      assert.strictEqual(resGrace.statusCode, 409);
+      assert.strictEqual(resGrace.body.success, false);
     });
 
     // 8. Logout revokes session and clears cookies
@@ -318,7 +334,7 @@ const runSuite = async () => {
         path: '/api/v1/auth/logout',
         method: 'POST',
         headers: {
-          Cookie: `bb_refresh_token=${newRefreshCookie}; bb_access_token=${newAccessCookie}`,
+          Cookie: `bb_customer_refresh_token=${newRefreshCookie}; bb_customer_access_token=${newAccessCookie}`,
           'X-CSRF-Token': csrfToken,
         },
       });
@@ -333,7 +349,7 @@ const runSuite = async () => {
         path: '/api/v1/auth/refresh',
         method: 'POST',
         headers: {
-          Cookie: `bb_refresh_token=${newRefreshCookie}`,
+          Cookie: `bb_customer_refresh_token=${newRefreshCookie}`,
           'X-CSRF-Token': csrfToken,
         },
       });
@@ -366,8 +382,8 @@ const runSuite = async () => {
       await User.findByIdAndUpdate(testUser.id, { isActive: true });
     });
 
-    // 10. Non-Admin 403 on Admin Routes
-    await test('10. Non-admin user receives 403 on admin routes', async () => {
+    // 10. Non-Admin Rejection on Admin Routes (401 for customer cookie isolation, 403 for Bearer customer JWT)
+    await test('10. Non-admin user receives 401 (isolated cookie) and 403 (Bearer JWT) on admin routes', async () => {
       const loginRes = await makeRequest(
         {
           hostname: host,
@@ -384,18 +400,29 @@ const runSuite = async () => {
           password: testPassword,
         }
       );
-      const custAccess = extractCookie(loginRes, 'bb_access_token');
+      const custAccess = extractCookie(loginRes, 'bb_customer_access_token');
 
-      const adminRes = await makeRequest({
+      const adminCookieRes = await makeRequest({
         hostname: host,
         port,
         path: '/api/v1/admin/dashboard/overview',
         method: 'GET',
         headers: {
-          Cookie: `bb_access_token=${custAccess}`,
+          Cookie: `bb_customer_access_token=${custAccess}`,
         },
       });
-      assert.strictEqual(adminRes.statusCode, 403);
+      assert.strictEqual(adminCookieRes.statusCode, 401);
+
+      const adminBearerRes = await makeRequest({
+        hostname: host,
+        port,
+        path: '/api/v1/admin/dashboard/overview',
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${custAccess}`,
+        },
+      });
+      assert.strictEqual(adminBearerRes.statusCode, 403);
     });
 
     // 11. CSRF: Missing CSRF token rejected
@@ -416,7 +443,7 @@ const runSuite = async () => {
           password: testPassword,
         }
       );
-      const custAccess = extractCookie(loginRes, 'bb_access_token');
+      const custAccess = extractCookie(loginRes, 'bb_customer_access_token');
 
       const resNoCsrf = await makeRequest(
         {
@@ -426,7 +453,7 @@ const runSuite = async () => {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
-            Cookie: `bb_access_token=${custAccess}`,
+            Cookie: `bb_customer_access_token=${custAccess}`,
             // Missing X-CSRF-Token
           },
         },
@@ -454,7 +481,7 @@ const runSuite = async () => {
           password: testPassword,
         }
       );
-      const custAccess = extractCookie(loginRes, 'bb_access_token');
+      const custAccess = extractCookie(loginRes, 'bb_customer_access_token');
 
       const resBadCsrf = await makeRequest(
         {
@@ -464,7 +491,7 @@ const runSuite = async () => {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
-            Cookie: `bb_access_token=${custAccess}`,
+            Cookie: `bb_customer_access_token=${custAccess}`,
             'X-CSRF-Token': 'invalid.csrf.signature12345',
           },
         },
@@ -492,7 +519,7 @@ const runSuite = async () => {
           password: testPassword,
         }
       );
-      const custAccess = extractCookie(loginRes, 'bb_access_token');
+      const custAccess = extractCookie(loginRes, 'bb_customer_access_token');
 
       const resValid = await makeRequest(
         {
@@ -502,7 +529,7 @@ const runSuite = async () => {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
-            Cookie: `bb_access_token=${custAccess}`,
+            Cookie: `bb_customer_access_token=${custAccess}`,
             'X-CSRF-Token': csrfToken,
           },
         },

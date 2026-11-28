@@ -2,10 +2,39 @@ const mongoose = require('mongoose');
 const { Product, Category, Media, DailyMenu } = require('../models');
 const { slugify } = require('../utils/slugify');
 const { sanitizeProductDescription } = require('../utils/sanitizeHtml');
-const { redisGet, redisSet, redisDelPattern } = require('../config/redis');
+const {
+  redisGet,
+  redisSet,
+  redisDelPattern,
+  getProductCacheVersion,
+} = require('../config/redis');
 const { deleteAsset } = require('../config/cloudinary');
 const { deleteObject } = require('../config/r2');
 const { getKolkataDateString, isValidDateString } = require('../utils/businessDate');
+
+const PRODUCT_LIST_CACHE_ALLOWLIST = [
+  'allStatus',
+  'category',
+  'categoryId',
+  'date',
+  'dietary',
+  'dietaryTags',
+  'includeInactive',
+  'isAvailable',
+  'isBestseller',
+  'isFeatured',
+  'isSignatureItem',
+  'limit',
+  'maxPrice',
+  'mealTypes',
+  'minPrice',
+  'page',
+  'search',
+  'sort',
+  'sortBy',
+];
+
+const inFlightProductListQueries = new Map();
 
 const normalizeDietaryTags = (tags = []) => {
   if (!Array.isArray(tags)) {
@@ -104,23 +133,48 @@ const validateAndNormalizeVariants = (hasVariants, variantLabel, rawVariants) =>
 
 class ProductController {
   /**
+   * Builds a deterministic, sorted cache key from whitelisted product-list query parameters only.
+   * Tracking params (utm_*, fbclid, etc.) are ignored.
+   */
+  static buildProductListCacheKey(query = {}, version = '1') {
+    const normalized = {};
+    for (const key of PRODUCT_LIST_CACHE_ALLOWLIST) {
+      const val = query[key];
+      if (val === undefined || val === null || val === '') continue;
+      if (Array.isArray(val)) {
+        normalized[key] = val.map((v) => String(v).trim()).filter(Boolean).sort();
+      } else {
+        normalized[key] = String(val).trim();
+      }
+    }
+    const serialized = JSON.stringify(normalized);
+    return `cache:products:list:v${version}:${Buffer.from(serialized).toString('base64')}`;
+  }
+
+  /**
    * GET /api/v1/products
    * Public: List active products with pagination, search, filters, and sorting (cached)
    */
   static async getProducts(req, res, next) {
     try {
       const skipCache = req.query.skipCache === 'true' || req.headers['x-skip-cache'] === 'true';
-      const cacheKey = 'cache:products:list:' + Buffer.from(JSON.stringify(req.query)).toString('base64');
-      
-      if (!skipCache) {
+      const isPublicCacheable =
+        !skipCache && req.query.includeInactive !== 'true' && req.query.allStatus !== 'true';
+      const cacheVersion = isPublicCacheable ? await getProductCacheVersion() : '1';
+      const cacheKey = ProductController.buildProductListCacheKey(req.query, cacheVersion);
+      const staleKey = `${cacheKey}:stale`;
+
+      if (isPublicCacheable) {
         const cached = await redisGet(cacheKey);
         if (cached) {
           return res.status(200).json(cached);
         }
       }
-      const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-      const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
-      const skip = (page - 1) * limit;
+
+      const executeQuery = async () => {
+        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+        const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
+        const skip = (page - 1) * limit;
 
       // Base query: Only active products are visible publicly, unless includeInactive is requested (e.g. admin)
       const filter = {};
@@ -329,22 +383,50 @@ class ProductController {
         };
       });
 
-      const responsePayload = {
-        success: true,
-        data: products,
-        pagination: {
-          page,
-          limit,
-          total,
-          totalPages: Math.ceil(total / limit) || 0,
-        },
+        const responsePayload = {
+          success: true,
+          data: products,
+          pagination: {
+            page,
+            limit,
+            total,
+            totalPages: Math.ceil(total / limit) || 0,
+          },
+        };
+
+        if (isPublicCacheable) {
+          await redisSet(cacheKey, responsePayload, 600); // 10 minutes TTL
+          await redisSet(staleKey, responsePayload, 3600); // 1 hour stale fallback
+        }
+
+        return responsePayload;
       };
 
-      if (!skipCache && req.query.includeInactive !== 'true' && req.query.allStatus !== 'true') {
-        await redisSet(cacheKey, responsePayload, 600); // 10 minutes TTL
+      if (!isPublicCacheable) {
+        const payload = await executeQuery();
+        return res.status(200).json(payload);
       }
 
-      res.status(200).json(responsePayload);
+      // Single-flight coalescing prevents concurrent cache-miss bursts from hitting MongoDB
+      let pending = inFlightProductListQueries.get(cacheKey);
+      if (!pending) {
+        pending = executeQuery().finally(() => {
+          inFlightProductListQueries.delete(cacheKey);
+        });
+        inFlightProductListQueries.set(cacheKey, pending);
+      }
+
+      try {
+        const responsePayload = await pending;
+        return res.status(200).json(responsePayload);
+      } catch (dbErr) {
+        const staleFallback = await redisGet(staleKey);
+        if (staleFallback) {
+          console.warn('[ProductController] Serving stale product cache due to DB error:', dbErr.message);
+          return res.status(200).json(staleFallback);
+        }
+        throw dbErr;
+      }
     } catch (error) {
       next(error);
     }
