@@ -131,6 +131,7 @@ const productSchema = new mongoose.Schema(
       type: String,
       default: '',
       trim: true,
+      maxlength: [60, 'Serving size cannot exceed 60 characters'],
     },
     dietaryTags: {
       type: [String],

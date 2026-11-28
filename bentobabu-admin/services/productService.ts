@@ -172,7 +172,7 @@ export const mapBackendProduct = (p: BackendProduct): Product => {
       sku: `BB-${(p.slug || "DISH").slice(0, 8).toUpperCase()}`,
       preparationTime: prepTime,
       preparationTimeMinutes: prepTime,
-      servingSize: p.portionSize || "1 portion",
+      servingSize: typeof p.portionSize === "string" ? p.portionSize.trim() : "",
       ingredients: p.ingredients || [],
       allergens: p.allergens || [],
       hasVariants: p.hasVariants ?? false,
@@ -281,7 +281,7 @@ export const productService = {
       video: data.video,
       preparationTime: prepTime,
       preparationTimeMinutes: prepTime,
-      portionSize: data.servingSize || "1 Bento",
+      portionSize: typeof data.servingSize === "string" ? data.servingSize.trim() : "",
       dietaryTags: mapDietaryToTags(data.dietary),
       mealTypes: data.isDailyMenu ? ["DAILY_MENU", "LUNCH", "DINNER"] : ["LUNCH", "DINNER"],
       nutrition: {
@@ -365,7 +365,7 @@ export const productService = {
     if (data.video !== undefined) {
       payload.video = data.video;
     }
-    if (data.servingSize !== undefined) payload.portionSize = data.servingSize;
+    if (data.servingSize !== undefined) payload.portionSize = typeof data.servingSize === "string" ? data.servingSize.trim() : "";
     if (data.isBestseller !== undefined) payload.isFeatured = data.isBestseller;
     if (data.isSignatureItem !== undefined) payload.isSignatureItem = Boolean(data.isSignatureItem);
     if (data.dietary !== undefined) {

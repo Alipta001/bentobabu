@@ -131,6 +131,20 @@ const validateAndNormalizeVariants = (hasVariants, variantLabel, rawVariants) =>
   };
 };
 
+const normalizePortionSize = (rawPortionSize) => {
+  if (rawPortionSize === undefined || rawPortionSize === null) {
+    return '';
+  }
+  if (typeof rawPortionSize !== 'string') {
+    throw new Error('Serving size must be a text value');
+  }
+  const cleaned = rawPortionSize.replace(/\s+/g, ' ').trim();
+  if (cleaned.length > 60) {
+    throw new Error('Serving size cannot exceed 60 characters');
+  }
+  return cleaned;
+};
+
 class ProductController {
   /**
    * Builds a deterministic, sorted cache key from whitelisted product-list query parameters only.
@@ -733,6 +747,18 @@ class ProductController {
         : [];
       const resolvedDietaryTags = normalizeDietaryTags(rawDietaryInput);
 
+      let normalizedPortionSize = '';
+      try {
+        normalizedPortionSize = normalizePortionSize(
+          portionSize !== undefined ? portionSize : req.body.servingSize
+        );
+      } catch (err) {
+        return res.status(400).json({
+          success: false,
+          message: err.message,
+        });
+      }
+
       const product = await Product.create({
         name: name.trim(),
         slug: generatedSlug,
@@ -745,7 +771,7 @@ class ProductController {
         price: resolvedPrice,
         compareAtPrice: typeof compareAtPrice === 'number' && compareAtPrice >= 0 ? compareAtPrice : null,
         ingredients: Array.isArray(ingredients) ? ingredients : [],
-        portionSize: typeof portionSize === 'string' ? portionSize.trim() : '',
+        portionSize: normalizedPortionSize,
         dietaryTags: resolvedDietaryTags,
         mealTypes: Array.isArray(mealTypes) ? mealTypes : [],
         nutrition: nutrition && typeof nutrition === 'object' ? nutrition : undefined,
@@ -992,7 +1018,18 @@ class ProductController {
       }
 
       if (ingredients !== undefined && Array.isArray(ingredients)) product.ingredients = ingredients;
-      if (portionSize !== undefined) product.portionSize = typeof portionSize === 'string' ? portionSize.trim() : '';
+      const rawPortionSizeToUpdate =
+        portionSize !== undefined ? portionSize : req.body.servingSize;
+      if (rawPortionSizeToUpdate !== undefined) {
+        try {
+          product.portionSize = normalizePortionSize(rawPortionSizeToUpdate);
+        } catch (err) {
+          return res.status(400).json({
+            success: false,
+            message: err.message,
+          });
+        }
+      }
       const rawDietaryToUpdate = dietaryTags !== undefined
         ? dietaryTags
         : req.body.dietary !== undefined

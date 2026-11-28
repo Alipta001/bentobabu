@@ -62,7 +62,7 @@ function ProductsContent() {
     sku: "BB-NEW-01",
     preparationTime: 15,
     preparationTimeMinutes: 15,
-    servingSize: "380g",
+    servingSize: "",
     nutritionalInfo: { calories: 420, protein: 30, carbs: 45, fats: 10, fiber: 8 },
     ingredients: ["Fresh seasonal produce", "Cold-pressed oil", "Whole spices"],
     allergens: ["None"],
@@ -109,7 +109,7 @@ function ProductsContent() {
       sku: `BB-${Math.floor(100 + Math.random() * 900)}`,
       preparationTime: 15,
       preparationTimeMinutes: 15,
-      servingSize: "380g",
+      servingSize: "",
       nutritionalInfo: { calories: 400, protein: 25, carbs: 45, fats: 10, fiber: 8 },
       ingredients: ["Fresh produce"],
       allergens: ["None"],
@@ -150,7 +150,7 @@ function ProductsContent() {
       sku: p.sku,
       preparationTime: p.preparationTime ?? p.preparationTimeMinutes ?? 15,
       preparationTimeMinutes: p.preparationTimeMinutes ?? p.preparationTime ?? 15,
-      servingSize: p.servingSize || "350g",
+      servingSize: p.servingSize || "",
       nutritionalInfo: p.nutritionalInfo || {
         calories: 350,
         protein: 20,
@@ -327,7 +327,7 @@ function ProductsContent() {
                             )}
                           </div>
                           <div className="text-[11px] text-[#667266]">
-                            SKU: {p.sku} • {p.servingSize || "1 portion"}
+                            SKU: {p.sku}{p.servingSize ? ` • ${p.servingSize}` : ""}
                             {Boolean(p.preparationTimeMinutes || p.preparationTime) && (
                               <span> • {p.preparationTimeMinutes || p.preparationTime}m prep</span>
                             )}
@@ -897,7 +897,8 @@ function ProductsContent() {
                     onChange={(e) =>
                       setFormData({ ...formData, servingSize: e.target.value })
                     }
-                    placeholder="e.g. 400g"
+                    maxLength={60}
+                    placeholder="e.g. 400g, 350g, 250 ml"
                     className="w-full p-2.5 rounded-xl bg-[#F7F3EA] border border-[#E5DFC5]"
                   />
                 </div>
