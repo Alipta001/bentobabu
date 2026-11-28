@@ -306,11 +306,20 @@ export function ProductDetailView({
                   ₹{product.originalPrice}
                 </span>
               )}
-              {product.servingSize && (
-                <span className="text-xs text-[#626F62] bg-[#F7F3EA] px-2.5 py-1 rounded-full border border-[#E5DFC5]">
-                  Serving: {product.servingSize}
-                </span>
-              )}
+              {(() => {
+                const rawServing = typeof product.servingSize === "string" ? product.servingSize.trim() : "";
+                if (!rawServing || rawServing.toLowerCase() === "null" || rawServing.toLowerCase() === "undefined") {
+                  return null;
+                }
+                const label = /bento\s*box/i.test(rawServing)
+                  ? `Serving: ${rawServing}`
+                  : `Serving: 1 Bento Box (${rawServing})`;
+                return (
+                  <span className="text-xs text-[#626F62] bg-[#F7F3EA] px-2.5 py-1 rounded-full border border-[#E5DFC5]">
+                    {label}
+                  </span>
+                );
+              })()}
             </div>
 
             {/* Dynamic Product Variants / Options Selector */}

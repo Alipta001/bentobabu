@@ -91,6 +91,15 @@ export const normalizeProduct = (item: any): Product => {
       ? item.preparationTimeMinutes
       : undefined;
 
+  const rawServing = item.portionSize ?? item.servingSize;
+  const trimmedServing = typeof rawServing === "string" ? rawServing.trim() : "";
+  const servingSize =
+    trimmedServing &&
+    trimmedServing.toLowerCase() !== "null" &&
+    trimmedServing.toLowerCase() !== "undefined"
+      ? trimmedServing
+      : undefined;
+
   return {
     id: item.id || item._id || "",
     _id: item._id || item.id || "",
@@ -118,7 +127,7 @@ export const normalizeProduct = (item: any): Product => {
     preparationTime: prepTime,
     preparationTimeMinutes: prepTime,
     stockQuantity: typeof item.stockQuantity === "number" ? item.stockQuantity : 50,
-    servingSize: item.servingSize || "1 Bento Box (400g)",
+    servingSize,
     nutrition,
     nutritionalInfo: nutrition,
     ingredients: Array.isArray(item.ingredients) ? item.ingredients : [],
