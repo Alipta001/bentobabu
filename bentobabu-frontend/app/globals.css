@@ -86,3 +86,33 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #354B35;
 }
+
+/* Signature Welcome Experience — GPU-composited gold sweep keyframe */
+@keyframes bb-gold-sweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  20% {
+    opacity: 0.75;
+  }
+  80% {
+    opacity: 0.75;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(240%) skewX(-18deg);
+  }
+}
+
+.bb-anim-sweep {
+  animation: bb-gold-sweep 1150ms cubic-bezier(0.4, 0, 0.2, 1) 200ms forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bb-anim-sweep {
+    animation: none !important;
+    opacity: 0 !important;
+    transform: none !important;
+  }
+}

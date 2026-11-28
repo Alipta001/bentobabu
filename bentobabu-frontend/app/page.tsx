@@ -18,6 +18,7 @@ import { CategoryCard } from "@/components/category/CategoryCard";
 import { VideoCard } from "@/components/video/VideoCard";
 import { FaqAccordion } from "@/components/home/FaqAccordion";
 import { NewsletterForm } from "@/components/home/NewsletterForm";
+import { SignatureWelcomeOverlay } from "@/components/home/SignatureWelcomeOverlay";
 import { BrandConfig, brandConfig } from "@/config/brand";
 import { mergeBrandConfig } from "@/services/brandService";
 import { INITIAL_PRODUCTS } from "@/lib/data/products";
@@ -131,6 +132,7 @@ export default async function HomePage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F3EA]">
+      <SignatureWelcomeOverlay />
       <Header />
 
       <main className="flex-1">
