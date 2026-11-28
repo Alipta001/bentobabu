@@ -112,15 +112,15 @@ async function runTests() {
   // ---------------------------------------------------------------------------
   console.log('\n--- Suite 2: Root Layout Metadata Configuration ---');
 
-  await test('app/layout.tsx declares standard icons metadata', () => {
+  await test('app/layout.tsx declares /apple-icon.png as sole icon, shortcut, and apple icon', () => {
     const layoutPath = path.join(FRONTEND_DIR, 'app/layout.tsx');
     const source = fs.readFileSync(layoutPath, 'utf8');
 
     assert.ok(source.includes('url: "/apple-icon.png"'), 'Must declare /apple-icon.png');
-    assert.ok(source.includes('url: "/favicon.ico"'), 'Must declare /favicon.ico');
-    assert.ok(source.includes('url: "/icon.png"'), 'Must declare /icon.png');
-    assert.ok(source.includes('url: "/icon-192.png"'), 'Must declare /icon-192.png');
     assert.ok(source.includes('shortcut: "/apple-icon.png"'), 'Must declare shortcut icon as /apple-icon.png');
+    assert.strictEqual(source.includes('"/favicon.ico"'), false, 'Must not declare competing /favicon.ico');
+    assert.strictEqual(source.includes('"/icon.png"'), false, 'Must not declare competing /icon.png');
+    assert.strictEqual(source.includes('"/icon-192.png"'), false, 'Must not declare competing /icon-192.png');
   });
 
   await test('Legacy app/favicon.ico is removed to prevent hash query parameters and duplicate tags', () => {
@@ -133,30 +133,27 @@ async function runTests() {
   // ---------------------------------------------------------------------------
   console.log('\n--- Suite 3: Production HTML Favicon Output ---');
 
-  await test('Generated homepage HTML includes standard, stable favicon tags with no changing parameters', () => {
+  await test('Generated homepage HTML has a single rel="icon" pointing to /apple-icon.png with no competing icon tags', () => {
     const htmlPath = path.join(FRONTEND_DIR, '.next/server/app/index.html');
     assert.ok(fs.existsSync(htmlPath), 'Production build index.html must exist');
     const html = fs.readFileSync(htmlPath, 'utf8');
 
-    // Must have clean <link rel="icon" href="/favicon.ico" ... />
-    assert.ok(
-      html.includes('<link rel="icon" href="/favicon.ico" sizes="any"/>') ||
-      html.includes('<link rel="icon" href="/favicon.ico"/>'),
-      'HTML must expose standard <link rel="icon" href="/favicon.ico" ... />'
-    );
+    const relIconLinks = html.match(/<link[^>]+rel="icon"[^>]*>/g) || [];
+    assert.strictEqual(relIconLinks.length, 1, `Expected exactly 1 rel="icon" link, found ${relIconLinks.length}`);
+    assert.ok(relIconLinks[0].includes('href="/apple-icon.png"'), 'Single rel="icon" must point to /apple-icon.png');
+    assert.ok(relIconLinks[0].includes('sizes="180x180"'), 'rel="icon" must declare sizes="180x180"');
+    assert.ok(relIconLinks[0].includes('type="image/png"'), 'rel="icon" must declare type="image/png"');
 
-    // Must have PNG icon references
-    assert.ok(html.includes('href="/icon.png"'), 'HTML must expose /icon.png');
-    assert.ok(html.includes('href="/icon-192.png"'), 'HTML must expose /icon-192.png');
-    assert.ok(html.includes('href="/apple-icon.png"'), 'HTML must expose /apple-icon.png');
+    assert.ok(html.includes('rel="shortcut icon" href="/apple-icon.png"'), 'HTML must expose shortcut icon /apple-icon.png');
+    assert.ok(html.includes('rel="apple-touch-icon" href="/apple-icon.png"'), 'HTML must expose apple-touch-icon /apple-icon.png');
+
+    assert.strictEqual(html.includes('href="/favicon.ico"'), false, 'HTML must not contain competing /favicon.ico');
+    assert.strictEqual(html.includes('href="/icon.png"'), false, 'HTML must not contain competing /icon.png');
+    assert.strictEqual(html.includes('href="/icon-192.png"'), false, 'HTML must not contain competing /icon-192.png');
 
     // Must not have changing build-hash parameters (?hash)
-    const matchesWithHash = html.match(/href="\/favicon\.ico\?[^"]+"/);
+    const matchesWithHash = html.match(/href="\/apple-icon\.png\?[^"]+"/);
     assert.strictEqual(matchesWithHash, null, 'Favicon URL must not contain query parameters');
-
-    // Must not contain duplicate / conflicting favicon.ico links
-    const favLinks = html.match(/<link[^>]+href="\/favicon\.ico"[^>]*>/g);
-    assert.ok(favLinks && favLinks.length <= 2, 'Must not duplicate favicon link declarations');
   });
 
   // ---------------------------------------------------------------------------
