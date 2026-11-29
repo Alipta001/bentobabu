@@ -100,7 +100,7 @@ class DeliverySlotService {
    * @param {boolean} [forAdmin=false] - If true, returns all configured slots including past/inactive
    * @returns {Promise<{ state: string, message: string, slots: Array, date: string, isClosed: boolean }>}
    */
-  static async getEffectiveScheduleForDate(dateStr, forAdmin = false) {
+  static async getEffectiveScheduleForDate(dateStr, forAdmin = false, options = {}) {
     if (!isValidDateString(dateStr)) {
       throw new Error(`Invalid date string: ${dateStr}. Expected YYYY-MM-DD.`);
     }
@@ -108,8 +108,10 @@ class DeliverySlotService {
     // Ensure weekly schedule defaults exist
     await this.seedDefaultWeeklySchedule();
 
-    const todayStr = getKolkataDateString();
-    const currentTimeStr = getKolkataTimeString();
+    const nowMs = typeof options?.nowMs === 'number' ? options.nowMs : Date.now();
+    const nowDate = new Date(nowMs);
+    const todayStr = getKolkataDateString(nowDate);
+    const currentTimeStr = getKolkataTimeString(nowDate);
     const isPastDate = dateStr < todayStr;
     const isToday = dateStr === todayStr;
     const dayOfWeek = getDayOfWeek(dateStr);
@@ -217,6 +219,7 @@ class DeliverySlotService {
             endTime: cs.endTime,
             capacity: cs.capacity || 20,
             isActive: cs.isActive !== false,
+            orderCutoffMinutes: typeof cs.orderCutoffMinutes === 'number' ? cs.orderCutoffMinutes : 0,
             scheduleSource: 'DATE_OVERRIDE',
           });
         });
@@ -234,6 +237,7 @@ class DeliverySlotService {
               endTime: ws.endTime,
               capacity: ws.capacity,
               isActive: false, // Disabled for this date
+              orderCutoffMinutes: typeof ws.orderCutoffMinutes === 'number' ? ws.orderCutoffMinutes : 0,
               scheduleSource: 'DATE_OVERRIDE',
             });
             return;
@@ -248,6 +252,10 @@ class DeliverySlotService {
               endTime: override.endTime !== undefined ? override.endTime : ws.endTime,
               capacity: override.capacity !== undefined ? override.capacity : ws.capacity,
               isActive: override.isActive !== undefined ? override.isActive : ws.isActive,
+              orderCutoffMinutes:
+                typeof override.orderCutoffMinutes === 'number'
+                  ? override.orderCutoffMinutes
+                  : (typeof ws.orderCutoffMinutes === 'number' ? ws.orderCutoffMinutes : 0),
               scheduleSource: 'DATE_OVERRIDE',
             });
           } else {
@@ -258,6 +266,7 @@ class DeliverySlotService {
               endTime: ws.endTime,
               capacity: ws.capacity,
               isActive: ws.isActive !== false,
+              orderCutoffMinutes: typeof ws.orderCutoffMinutes === 'number' ? ws.orderCutoffMinutes : 0,
               scheduleSource: 'WEEKLY',
             });
           }
@@ -277,6 +286,7 @@ class DeliverySlotService {
             endTime: cs.endTime,
             capacity: cs.capacity || 20,
             isActive: cs.isActive !== false,
+            orderCutoffMinutes: typeof cs.orderCutoffMinutes === 'number' ? cs.orderCutoffMinutes : 0,
             scheduleSource: 'DATE_ADDITION',
           };
           if (existingIdx >= 0) {
@@ -323,6 +333,7 @@ class DeliverySlotService {
           endTime: planned.endTime,
           capacity: planned.capacity,
           isActive: planned.isActive,
+          orderCutoffMinutes: typeof planned.orderCutoffMinutes === 'number' ? planned.orderCutoffMinutes : 0,
           scheduleSource: planned.scheduleSource || 'WEEKLY',
         },
       };
@@ -340,24 +351,40 @@ class DeliverySlotService {
     synchronizedSlots.sort((a, b) => a.startTime.localeCompare(b.startTime));
 
     // 7. Calculate availability and accurate state
-    const nowMs = Date.now();
     const formattedSlots = synchronizedSlots.map((s) => {
       const remainingCapacity = Math.max(0, s.capacity - (s.bookedCount || 0));
+
+      // Per-slot orderCutoffMinutes takes precedence when > 0; otherwise falls back to global setting
+      const slotCutoffMinutes = typeof s.orderCutoffMinutes === 'number' && s.orderCutoffMinutes > 0
+        ? s.orderCutoffMinutes
+        : 0;
+      const effectiveCutoffMinutes = slotCutoffMinutes > 0 ? slotCutoffMinutes : bookingCutoffMinutes;
 
       // Calculate slot cut-off timing in Asia/Kolkata
       let isCutoffPassed = false;
       let cutoffTimeStr = null;
+      let cutoffDateTime = null;
 
-      if (bookingCutoffMinutes > 0 && s.startTime) {
+      if (effectiveCutoffMinutes > 0 && s.startTime) {
         const slotStartMs = Date.parse(`${dateStr}T${s.startTime}:00+05:30`);
-        const cutoffMs = slotStartMs - (bookingCutoffMinutes * 60 * 1000);
+        const cutoffMs = slotStartMs - (effectiveCutoffMinutes * 60 * 1000);
         isCutoffPassed = nowMs >= cutoffMs;
         const cutoffDate = new Date(cutoffMs);
         cutoffTimeStr = getKolkataTimeString(cutoffDate);
+        cutoffDateTime = cutoffDate.toISOString();
       }
 
       const isPastWindow = isToday && s.endTime <= currentTimeStr;
       const isAvailable = s.isActive && remainingCapacity > 0 && !isCutoffPassed && !isPastWindow;
+      const unavailableReason = !s.isActive
+        ? 'INACTIVE'
+        : remainingCapacity <= 0
+          ? 'SLOT_FULL'
+          : isCutoffPassed
+            ? 'CUTOFF_PASSED'
+            : isPastWindow
+              ? 'PAST_WINDOW'
+              : null;
 
       return {
         id: s._id.toString(),
@@ -373,10 +400,14 @@ class DeliverySlotService {
         remainingCapacity,
         isActive: s.isActive,
         isAvailable,
+        unavailableReason,
         isPastWindow,
         isCutoffPassed,
         cutoffTimeStr,
-        bookingCutoffMinutes,
+        cutoffDateTime,
+        orderCutoffMinutes: slotCutoffMinutes,
+        effectiveCutoffMinutes,
+        bookingCutoffMinutes: effectiveCutoffMinutes,
         scheduleSource: s.scheduleSource || 'WEEKLY',
       };
     });
@@ -426,7 +457,7 @@ class DeliverySlotService {
    * @param {Object} slot - DeliverySlot document or plain object
    * @returns {Promise<{ isValid: boolean, message?: string }>}
    */
-  static async validateSlotForBooking(slot) {
+  static async validateSlotForBooking(slot, options = {}) {
     if (!slot || !slot.isActive) {
       return { isValid: false, message: 'Selected delivery slot is inactive or invalid' };
     }
@@ -450,8 +481,10 @@ class DeliverySlotService {
         ? advanceDaysSetting.value
         : 3;
 
-    const todayStr = getKolkataDateString();
-    const currentTimeStr = getKolkataTimeString();
+    const nowMs = typeof options?.nowMs === 'number' ? options.nowMs : Date.now();
+    const nowDate = new Date(nowMs);
+    const todayStr = getKolkataDateString(nowDate);
+    const currentTimeStr = getKolkataTimeString(nowDate);
     const latestBookableDate = addDays(todayStr, maxAdvanceBookingDays);
 
     const slotDateStr = slot.dateStr || (slot.date ? getKolkataDateString(slot.date) : null);
@@ -470,16 +503,22 @@ class DeliverySlotService {
       };
     }
 
-    // Cut-off timing check
-    const nowMs = Date.now();
+    // Per-slot orderCutoffMinutes takes precedence when > 0; otherwise falls back to global setting
+    const slotCutoffMinutes = typeof slot.orderCutoffMinutes === 'number' && slot.orderCutoffMinutes > 0
+      ? slot.orderCutoffMinutes
+      : 0;
+    const effectiveCutoffMinutes = slotCutoffMinutes > 0 ? slotCutoffMinutes : bookingCutoffMinutes;
+
+    // Cut-off timing check in Asia/Kolkata
     const slotStartMs = Date.parse(`${slotDateStr}T${slot.startTime}:00+05:30`);
-    const cutoffMs = slotStartMs - (bookingCutoffMinutes * 60 * 1000);
-    const isCutoffPassed = bookingCutoffMinutes > 0 && nowMs >= cutoffMs;
+    const cutoffMs = slotStartMs - (effectiveCutoffMinutes * 60 * 1000);
+    const isCutoffPassed = effectiveCutoffMinutes > 0 && nowMs >= cutoffMs;
     const isPastWindow = slotDateStr === todayStr && currentTimeStr >= slot.endTime;
 
     if (isCutoffPassed || isPastWindow) {
       return {
         isValid: false,
+        reason: isCutoffPassed ? 'CUTOFF_PASSED' : 'PAST_WINDOW',
         message: 'This delivery slot is no longer available for new orders. Please select another delivery time.',
       };
     }

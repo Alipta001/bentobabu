@@ -108,7 +108,9 @@ export const deliveryService = {
       const dataPayload = raw && typeof raw === "object" && "data" in raw ? raw.data : raw;
 
       let list: any[] = [];
-      if (Array.isArray(dataPayload)) {
+      if (raw && Array.isArray(raw.allSlots)) {
+        list = raw.allSlots;
+      } else if (Array.isArray(dataPayload)) {
         list = dataPayload;
       } else if (dataPayload && Array.isArray(dataPayload.slots)) {
         list = dataPayload.slots;
@@ -140,7 +142,9 @@ export const deliveryService = {
         isAvailable: s.isAvailable !== false,
         isPastWindow: Boolean(s.isPastWindow),
         isCutoffPassed: Boolean(s.isCutoffPassed),
+        unavailableReason: s.unavailableReason || null,
         cutoffTimeStr: s.cutoffTimeStr || null,
+        orderCutoffMinutes: typeof s.orderCutoffMinutes === "number" ? s.orderCutoffMinutes : undefined,
         bookingCutoffMinutes: typeof s.bookingCutoffMinutes === "number" ? s.bookingCutoffMinutes : undefined,
       }));
 

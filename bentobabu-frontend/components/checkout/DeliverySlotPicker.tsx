@@ -234,11 +234,25 @@ export function DeliverySlotPicker({
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="space-y-2.5">
+          {scheduleState === "BOOKING_CLOSED" && (
+            <div className="p-3 rounded-xl bg-orange-50/80 border border-orange-200 text-orange-900 text-[11px] flex items-center gap-2">
+              <Lock className="w-3.5 h-3.5 text-orange-700 shrink-0" />
+              <span>
+                {scheduleMessage || "Order preparation cutoffs for this date have passed. Please select another delivery date."}
+              </span>
+            </div>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {slots.map((slot) => {
             const slotId = slot.id || slot._id;
             const isFull = slot.bookedCount >= slot.capacity;
-            const isCutoffOrPast = Boolean(slot.isCutoffPassed || slot.isPastWindow || slot.isAvailable === false);
+            const isCutoffOrPast = Boolean(
+              slot.isCutoffPassed ||
+              slot.unavailableReason === "CUTOFF_PASSED" ||
+              slot.isPastWindow ||
+              slot.isAvailable === false
+            );
             const isDisabled = !slot.isActive || isFull || isCutoffOrPast;
             const isSelected = selectedSlotId === slotId;
             const remaining = Math.max(0, slot.capacity - slot.bookedCount);
@@ -271,7 +285,7 @@ export function DeliverySlotPicker({
                       <span className="text-rose-600 font-semibold">Unavailable</span>
                     ) : isFull ? (
                       <span className="text-rose-600 font-semibold">Slot Full</span>
-                    ) : slot.isCutoffPassed ? (
+                    ) : slot.isCutoffPassed || slot.unavailableReason === "CUTOFF_PASSED" ? (
                       <span className="text-orange-700 font-semibold">Booking Closed (Cut-off reached)</span>
                     ) : slot.isPastWindow ? (
                       <span className="text-orange-700 font-semibold">Slot Ended</span>
@@ -289,6 +303,7 @@ export function DeliverySlotPicker({
               </button>
             );
           })}
+          </div>
         </div>
       )}
     </div>

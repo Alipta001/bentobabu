@@ -240,9 +240,13 @@ class DeliveryController {
           scheduleSource: slot.scheduleSource,
           isActive: slot.isActive,
           isAvailable: slot.isAvailable,
+          unavailableReason: slot.unavailableReason || null,
           isPastWindow: slot.isPastWindow,
           isCutoffPassed: slot.isCutoffPassed,
           cutoffTimeStr: slot.cutoffTimeStr,
+          cutoffDateTime: slot.cutoffDateTime || null,
+          orderCutoffMinutes: slot.orderCutoffMinutes ?? 0,
+          effectiveCutoffMinutes: slot.effectiveCutoffMinutes ?? slot.bookingCutoffMinutes ?? 0,
           bookingCutoffMinutes: slot.bookingCutoffMinutes,
         }));
 

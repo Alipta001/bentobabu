@@ -675,6 +675,30 @@ class AdminDeliveryController {
         }
       }
 
+      const cleanedSlotOverrides = [];
+      if (Array.isArray(slotOverrides)) {
+        for (const ov of slotOverrides) {
+          if (!ov || !ov.slotKey) continue;
+          const entry = { slotKey: String(ov.slotKey).trim() };
+          if (ov.label !== undefined) entry.label = String(ov.label).trim();
+          if (ov.startTime !== undefined) entry.startTime = ov.startTime;
+          if (ov.endTime !== undefined) entry.endTime = ov.endTime;
+          if (ov.capacity !== undefined) entry.capacity = Math.max(1, Number(ov.capacity) || 20);
+          if (ov.isActive !== undefined) entry.isActive = Boolean(ov.isActive);
+          if (ov.orderCutoffMinutes !== undefined && ov.orderCutoffMinutes !== null) {
+            const ovCutoff = Number(ov.orderCutoffMinutes);
+            if (!Number.isInteger(ovCutoff) || ovCutoff < 0 || ovCutoff > 1440) {
+              return res.status(400).json({
+                success: false,
+                message: 'Cutoff minutes must be an integer between 0 and 1440.',
+              });
+            }
+            entry.orderCutoffMinutes = ovCutoff;
+          }
+          cleanedSlotOverrides.push(entry);
+        }
+      }
+
       const dateSchedule = await DateDeliverySchedule.findOneAndUpdate(
         { date: cleanDate },
         {
@@ -684,7 +708,7 @@ class AdminDeliveryController {
             closureReason: typeof closureReason === 'string' ? closureReason.trim() : '',
             overrideMode,
             disabledSlotKeys: Array.isArray(disabledSlotKeys) ? disabledSlotKeys : [],
-            slotOverrides: Array.isArray(slotOverrides) ? slotOverrides : [],
+            slotOverrides: cleanedSlotOverrides,
             customSlots: cleanedCustomSlots,
           },
         },

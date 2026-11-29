@@ -308,7 +308,9 @@ export interface DeliverySlot {
   isAvailable?: boolean;
   isPastWindow?: boolean;
   isCutoffPassed?: boolean;
+  unavailableReason?: string | null;
   cutoffTimeStr?: string | null;
+  orderCutoffMinutes?: number;
   bookingCutoffMinutes?: number;
 }
 

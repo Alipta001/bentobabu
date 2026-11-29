@@ -27,6 +27,11 @@ const dateSlotOverrideSchema = new mongoose.Schema(
     isActive: {
       type: Boolean,
     },
+    orderCutoffMinutes: {
+      type: Number,
+      min: [0, 'Cutoff minutes cannot be negative'],
+      max: [1440, 'Cutoff minutes cannot exceed 1440'],
+    },
   },
   { _id: true }
 );
