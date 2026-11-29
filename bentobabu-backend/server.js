@@ -204,6 +204,7 @@ const settingsRoutes = require('./app/routes/settingsRoutes');
 const serviceExpansionRoutes = require('./app/routes/serviceExpansionRoutes');
 const adminServiceExpansionRoutes = require('./app/routes/adminServiceExpansionRoutes');
 const adminCancellationRoutes = require('./app/routes/adminCancellationRoutes');
+const offerRoutes = require('./app/routes/offerRoutes');
 
 app.use('/api/v1/settings', settingsRoutes);
 app.use('/api/v1/auth', authRoutes);
@@ -219,6 +220,7 @@ app.use('/api/v1/delivery/onboarding', deliveryOnboardingRoutes);
 app.use('/api/v1/delivery/presence', deliveryPresenceRoutes);
 app.use('/api/v1/delivery', deliveryRoutes);
 app.use('/api/v1/coupons', couponRoutes);
+app.use('/api/v1/offers', offerRoutes);
 app.use('/api/v1/orders', orderRoutes);
 app.use('/api/v1/payments', paymentRoutes);
 app.use('/api/v1/operations', orderOperationsRoutes);

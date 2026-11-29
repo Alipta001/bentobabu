@@ -17,7 +17,8 @@ import {
   Image as ImageIcon,
   Star,
 } from "lucide-react";
-import { Product } from "@/types";
+import { Product, PublicOffer } from "@/types";
+import { getBestProductOffer, getOfferBadgeLabel, offerService } from "@/services/offerService";
 import { DietaryBadge } from "@/components/ui/DietaryBadge";
 import { ProductCard } from "@/components/product/ProductCard";
 import { ProductReviewsSection } from "@/components/product/ProductReviewsSection";
@@ -47,8 +48,8 @@ export function ProductDetailView({
     const raw = product.galleryImages && product.galleryImages.length > 0
       ? product.galleryImages
       : product.images && product.images.length > 0
-      ? product.images
-      : [product.imageUrl];
+        ? product.images
+        : [product.imageUrl];
     return deduplicateUrls(raw.filter(Boolean));
   }, [product.galleryImages, product.images, product.imageUrl]);
 
@@ -103,6 +104,20 @@ export function ProductDetailView({
       item.product.id === product.id &&
       (targetVariantKey ? (item.variantId ? String(item.variantId) : null) === String(targetVariantKey) : true)
   );
+
+  const [activeOffers, setActiveOffers] = useState<PublicOffer[]>([]);
+
+  useEffect(() => {
+    let mounted = true;
+    offerService.getPublicOffers().then((list) => {
+      if (mounted) setActiveOffers(list);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const matchedOffer = getBestProductOffer(activeOffers, product);
 
   const consentGranted = useAnalyticsConsent();
   const viewedProductIdRef = useRef<string | null>(null);
@@ -179,11 +194,10 @@ export function ProductDetailView({
               <button
                 type="button"
                 onClick={() => setViewMode("photo")}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all ${
-                  viewMode === "photo"
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all ${viewMode === "photo"
                     ? "bg-[#354B35] text-white shadow-xs"
                     : "text-[#626F62] hover:text-[#354B35]"
-                }`}
+                  }`}
               >
                 <ImageIcon className="w-3.5 h-3.5" />
                 <span>Photos</span>
@@ -191,11 +205,10 @@ export function ProductDetailView({
               <button
                 type="button"
                 onClick={() => setViewMode("video")}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all ${
-                  viewMode === "video"
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all ${viewMode === "video"
                     ? "bg-[#354B35] text-white shadow-xs"
                     : "text-[#626F62] hover:text-[#354B35]"
-                }`}
+                  }`}
               >
                 <VideoIcon className="w-3.5 h-3.5 text-[#B99A60]" />
                 <span>Chef Showcase</span>
@@ -252,11 +265,10 @@ export function ProductDetailView({
                     setViewMode("photo");
                   }}
                   aria-label={`View photo ${idx + 1} of ${product.name}`}
-                  className={`relative w-20 h-20 rounded-xl overflow-hidden shrink-0 border-2 transition-all cursor-pointer ${
-                    activeImage === img && viewMode === "photo"
+                  className={`relative w-20 h-20 rounded-xl overflow-hidden shrink-0 border-2 transition-all cursor-pointer ${activeImage === img && viewMode === "photo"
                       ? "border-[#354B35] scale-102"
                       : "border-[#E5DFC5] opacity-70"
-                  }`}
+                    }`}
                 >
                   <Image
                     src={getOptimizedImageUrl(img, "thumbnail")}
@@ -322,6 +334,23 @@ export function ProductDetailView({
               })()}
             </div>
 
+            {/* Dynamic Offer Callout */}
+            {matchedOffer && (
+              <div className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-[#F7F3EA] border border-[#DFC89B]/70 text-xs text-[#2B432B]">
+                <Sparkles className="w-4 h-4 text-[#755C2B] shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold">{getOfferBadgeLabel(matchedOffer)}</span>
+                  <span className="mx-1.5 text-[#755C2B]">•</span>
+                  <span className="font-medium">{matchedOffer.conditionsSummary}</span>
+                  {matchedOffer.promoCode && (
+                    <span className="ml-2 inline-block px-2 py-0.5 rounded-md bg-[#2B432B] text-[#F7F3EA] font-mono text-[10px]">
+                      CODE: {matchedOffer.promoCode}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Dynamic Product Variants / Options Selector */}
             {product.hasVariants && Array.isArray(product.variants) && product.variants.length > 0 && (
               <div className="space-y-2.5 p-4 rounded-2xl bg-[#F7F3EA] border border-[#E5DFC5]">
@@ -346,13 +375,12 @@ export function ProductDetailView({
                         type="button"
                         disabled={!isAvailable}
                         onClick={() => setSelectedVariantId(v._id || v.id || null)}
-                        className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer border ${
-                          isSelected
+                        className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer border ${isSelected
                             ? "bg-[#354B35] text-white border-[#354B35] shadow-xs scale-102"
                             : isAvailable
-                            ? "bg-white text-[#1F271F] border-[#E5DFC5] hover:border-[#354B35]/40 hover:bg-[#FAF8F3]"
-                            : "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed opacity-60 line-through"
-                        }`}
+                              ? "bg-white text-[#1F271F] border-[#E5DFC5] hover:border-[#354B35]/40 hover:bg-[#FAF8F3]"
+                              : "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed opacity-60 line-through"
+                          }`}
                       >
                         <span>{v.name}</span>
                         <span className={isSelected ? "text-[#E5DFC5]" : "text-[#755C2B]"}>
@@ -495,19 +523,18 @@ export function ProductDetailView({
               <button
                 onClick={handleAddToCart}
                 disabled={!acceptingOrders || !product.isAvailable || isSoldOut || Boolean(isVariantUnavailable)}
-                className={`flex-1 flex items-center justify-center gap-2 py-3.5 px-6 rounded-full text-sm font-bold shadow-md transition-all duration-200 ${
-                  !acceptingOrders
+                className={`flex-1 flex items-center justify-center gap-2 py-3.5 px-6 rounded-full text-sm font-bold shadow-md transition-all duration-200 ${!acceptingOrders
                     ? "bg-amber-100 text-amber-900 border border-amber-300 cursor-not-allowed opacity-90"
                     : !product.isAvailable
-                    ? "bg-gray-200 text-gray-500 cursor-not-allowed border border-gray-300"
-                    : isSoldOut
-                    ? "bg-rose-100 text-rose-800 border border-rose-300 cursor-not-allowed"
-                    : isVariantUnavailable
-                    ? "bg-amber-100 text-amber-800 border border-amber-300 cursor-not-allowed"
-                    : addedSuccess
-                    ? "bg-emerald-700 text-white cursor-pointer"
-                    : "bg-[#354B35] text-[#F7F3EA] hover:bg-[#253525] cursor-pointer"
-                }`}
+                      ? "bg-gray-200 text-gray-500 cursor-not-allowed border border-gray-300"
+                      : isSoldOut
+                        ? "bg-rose-100 text-rose-800 border border-rose-300 cursor-not-allowed"
+                        : isVariantUnavailable
+                          ? "bg-amber-100 text-amber-800 border border-amber-300 cursor-not-allowed"
+                          : addedSuccess
+                            ? "bg-emerald-700 text-white cursor-pointer"
+                            : "bg-[#354B35] text-[#F7F3EA] hover:bg-[#253525] cursor-pointer"
+                  }`}
               >
                 {!acceptingOrders ? (
                   <span>Ordering is temporarily unavailable</span>

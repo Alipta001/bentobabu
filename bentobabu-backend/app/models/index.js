@@ -28,6 +28,9 @@ const DailyInventory = require('./DailyInventory');
 const WeeklyDeliverySchedule = require('./WeeklyDeliverySchedule');
 const DateDeliverySchedule = require('./DateDeliverySchedule');
 const CancellationRequest = require('./CancellationRequest');
+const Offer = require('./Offer');
+const OfferUsage = require('./OfferUsage');
+const OfferUserCounter = require('./OfferUserCounter');
 
 module.exports = {
   User,
@@ -60,5 +63,8 @@ module.exports = {
   WeeklyDeliverySchedule,
   DateDeliverySchedule,
   CancellationRequest,
+  Offer,
+  OfferUsage,
+  OfferUserCounter,
 };
 

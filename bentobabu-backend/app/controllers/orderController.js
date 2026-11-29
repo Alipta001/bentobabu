@@ -19,6 +19,7 @@ const { normalizePincode } = require('../utils/pincode');
 const AdminSettingsController = require('./adminSettingsController');
 const DailyInventoryService = require('../services/dailyInventoryService');
 const DeliverySlotService = require('../services/deliverySlotService');
+const { OfferEngineService, isOfferUserCounterDuplicateKey } = require('../services/offerEngineService');
 const { generateOrderReceiptPdf } = require('../utils/receiptGenerator');
 const orderReceiptService = require('../utils/orderReceiptService');
 const receiptQueue = require('../utils/receiptQueue');
@@ -341,11 +342,37 @@ class OrderController {
 
       const deliveryChargePaise = Math.round(adminDeliveryCharge * 100);
 
-      // 7. Validate Coupon (if provided)
+      // 7. Evaluate Offers (Automatic + Promo Code Offers) and legacy Coupon (if provided)
+      const offerEvalItems = itemSnapshots.map((s) => {
+        const prod = productMap.get(s.product.toString());
+        return {
+          productId: s.product.toString(),
+          name: s.productName,
+          quantity: s.quantity,
+          unitPrice: s.unitPrice,
+          category: prod?.category,
+          categories: prod?.categories,
+        };
+      });
+
+      const offerEvaluation = await OfferEngineService.evaluateCartOffers({
+        items: offerEvalItems,
+        itemTotalPaise,
+        userId: req.user.id,
+        promoCode: couponCode,
+      });
+
+      if (couponCode && typeof couponCode === 'string' && couponCode.trim() && offerEvaluation.matchedOfferCoupon && offerEvaluation.couponError) {
+        return res.status(400).json({
+          success: false,
+          message: offerEvaluation.couponError,
+        });
+      }
+
       let couponDiscountPaise = 0;
       let appliedCoupon = null;
 
-      if (couponCode && typeof couponCode === 'string' && couponCode.trim()) {
+      if (couponCode && typeof couponCode === 'string' && couponCode.trim() && !offerEvaluation.matchedOfferCoupon) {
         const formattedCode = couponCode.trim().toUpperCase();
         const coupon = await Coupon.findOne({ code: formattedCode, isDeleted: false });
 
@@ -426,10 +453,14 @@ class OrderController {
         };
       }
 
+      const effectiveOfferDiscountPaise = Math.min(
+        offerEvaluation.totalOfferDiscountPaise,
+        Math.max(0, itemTotalPaise - couponDiscountPaise)
+      );
       const taxAmountPaise = 0;
       const grandTotalPaise = Math.max(
         0,
-        itemTotalPaise - couponDiscountPaise + deliveryChargePaise + taxAmountPaise
+        itemTotalPaise - couponDiscountPaise - effectiveOfferDiscountPaise + deliveryChargePaise + taxAmountPaise
       );
 
       return res.status(200).json({
@@ -445,6 +476,8 @@ class OrderController {
           serviceDate,
           coupon: appliedCoupon,
           couponDiscount: couponDiscountPaise / 100,
+          offerDiscount: effectiveOfferDiscountPaise / 100,
+          appliedOffers: offerEvaluation.appliedOffers,
           deliveryCharge: deliveryChargePaise / 100,
           taxAmount: taxAmountPaise / 100,
           grandTotal: grandTotalPaise / 100,
@@ -696,6 +729,8 @@ class OrderController {
       const reservedStockItems = [];
       let reservedSlotId = null;
       let reservedCouponId = null;
+      let reservedOffers = [];
+      let createdOrderId = null;
       let couponUsageDoc = null;
       let customerUsageCount = 0;
 
@@ -947,11 +982,41 @@ class OrderController {
           }
         }
 
-        // 6. Atomically reserve coupon usage (if provided)
+        // 6. Evaluate Offers (Automatic + Promo Code Offers) and atomically reserve legacy coupon (if applicable)
+        const offerEvalItems = itemSnapshots.map((s) => {
+          const prod = cartProductMap.get(s.product.toString());
+          return {
+            productId: s.product.toString(),
+            name: s.productName,
+            quantity: s.quantity,
+            unitPrice: s.unitPrice,
+            category: prod?.category,
+            categories: prod?.categories,
+          };
+        });
+
+        const offerEvaluation = await OfferEngineService.evaluateCartOffers({
+          items: offerEvalItems,
+          itemTotalPaise,
+          userId: req.user.id,
+          promoCode: couponCode,
+          session,
+        });
+
+        if (
+          couponCode &&
+          typeof couponCode === 'string' &&
+          couponCode.trim() &&
+          offerEvaluation.matchedOfferCoupon &&
+          offerEvaluation.couponError
+        ) {
+          throw new Error(offerEvaluation.couponError);
+        }
+
         let couponDiscountPaise = 0;
         let couponDoc = null;
 
-        if (couponCode && typeof couponCode === 'string' && couponCode.trim()) {
+        if (couponCode && typeof couponCode === 'string' && couponCode.trim() && !offerEvaluation.matchedOfferCoupon) {
           const formattedCode = couponCode.trim().toUpperCase();
           const couponUpdateOpts = session
             ? { returnDocument: 'after', session }
@@ -1026,10 +1091,14 @@ class OrderController {
           couponDiscountPaise = Math.min(couponDiscountPaise, itemTotalPaise);
         }
 
+        const offerDiscountPaise = Math.min(
+          offerEvaluation.totalOfferDiscountPaise,
+          Math.max(0, itemTotalPaise - couponDiscountPaise)
+        );
         const taxAmountPaise = 0;
         const grandTotalPaise = Math.max(
           0,
-          itemTotalPaise - couponDiscountPaise + deliveryChargePaise + taxAmountPaise
+          itemTotalPaise - couponDiscountPaise - offerDiscountPaise + deliveryChargePaise + taxAmountPaise
         );
 
         // 7. Generate Unique Order Number
@@ -1081,6 +1150,8 @@ class OrderController {
           deliverySlotEndTime: slot?.endTime || null,
           coupon: couponDoc ? couponDoc._id : null,
           couponDiscount: couponDiscountPaise / 100,
+          offerDiscount: offerDiscountPaise / 100,
+          appliedOffers: offerEvaluation.appliedOffers,
           itemTotal: itemTotalPaise / 100,
           deliveryCharge: deliveryChargePaise / 100,
           taxAmount: taxAmountPaise / 100,
@@ -1093,6 +1164,14 @@ class OrderController {
 
         if (session) {
           await order.save({ session });
+          if (offerEvaluation.appliedOffers.length > 0) {
+            await OfferEngineService.reserveOffersForOrder({
+              appliedOffers: offerEvaluation.appliedOffers,
+              userId: req.user.id,
+              orderId: order._id,
+              session,
+            });
+          }
           if (couponDoc) {
             couponUsageDoc = new CouponUsage({
               coupon: couponDoc._id,
@@ -1111,6 +1190,14 @@ class OrderController {
           session.endSession();
         } else {
           await order.save();
+          createdOrderId = order._id;
+          if (offerEvaluation.appliedOffers.length > 0) {
+            reservedOffers = await OfferEngineService.reserveOffersForOrder({
+              appliedOffers: offerEvaluation.appliedOffers,
+              userId: req.user.id,
+              orderId: order._id,
+            });
+          }
           if (couponDoc) {
             couponUsageDoc = new CouponUsage({
               coupon: couponDoc._id,
@@ -1190,7 +1277,15 @@ class OrderController {
             session.endSession();
           } catch (_) { }
         } else {
-          // Rollback reserved stock, slot, coupon and usage for standalone MongoDB
+          // Rollback reserved stock, slot, coupon, offers, and provisional order for standalone MongoDB
+          if (reservedOffers.length > 0) {
+            await OfferEngineService.rollbackReservedOffers(reservedOffers);
+          }
+          if (createdOrderId) {
+            try {
+              await Order.deleteOne({ _id: createdOrderId });
+            } catch (_) { }
+          }
           if (couponUsageDoc && couponUsageDoc._id) {
             await CouponUsage.deleteOne({ _id: couponUsageDoc._id });
           }
@@ -1261,6 +1356,7 @@ class OrderController {
 
         const isTransient =
           isUnknownCommit ||
+          isOfferUserCounterDuplicateKey(error) ||
           error.hasErrorLabel?.('TransientTransactionError') ||
           (Array.isArray(error.errorLabels) && error.errorLabels.includes('TransientTransactionError')) ||
           error.message?.includes('Write conflict') ||
@@ -1620,7 +1716,7 @@ class OrderController {
         );
       }
 
-      // Exactly-once release of coupon usage
+      // Exactly-once release of coupon & offer usage
       if (order.coupon) {
         await CouponUsage.deleteMany({ order: order._id });
         await Coupon.updateOne(
@@ -1628,6 +1724,7 @@ class OrderController {
           { $inc: { usedCount: -1 } }
         );
       }
+      await OfferEngineService.releaseOffersForOrder({ order });
 
       // Safely dispatch order cancellation notification
       if (order.deliverySlot) {
@@ -1669,7 +1766,7 @@ class OrderController {
     const cutoffDate = new Date(Date.now() - maxAgeMinutes * 60 * 1000);
     const expiredOrders = await Order.find({
       orderStatus: 'PENDING',
-      paymentStatus: 'PENDING',
+      paymentStatus: { $in: ['PENDING', 'FAILED'] },
       paymentMethod: 'RAZORPAY',
       createdAt: { $lt: cutoffDate },
     });
@@ -1681,7 +1778,7 @@ class OrderController {
         {
           _id: order._id,
           orderStatus: 'PENDING',
-          paymentStatus: 'PENDING',
+          paymentStatus: { $in: ['PENDING', 'FAILED'] },
         },
         {
           $set: {
@@ -1725,6 +1822,7 @@ class OrderController {
             { $inc: { usedCount: -1 } }
           );
         }
+        await OfferEngineService.releaseOffersForOrder({ order: cancelled });
 
         // Safely dispatch order expiry notification
         NotificationDispatcher.dispatch({

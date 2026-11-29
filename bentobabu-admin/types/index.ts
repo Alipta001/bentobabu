@@ -279,6 +279,67 @@ export interface Coupon {
   expiresAt: string;
 }
 
+export type OfferType = "PERCENTAGE" | "FLAT" | "BOGO" | "MIN_ORDER" | "FIRST_ORDER";
+export type OfferApplicationMode = "AUTOMATIC" | "COUPON";
+
+export interface OfferBogoConfig {
+  buyQuantity: number;
+  getQuantity: number;
+  sameProduct: boolean;
+  rewardProducts: string[];
+  allowMultipleRewards: boolean;
+  maxRewardsPerOrder: number;
+}
+
+export interface OfferEntityRef {
+  id: string;
+  _id?: string;
+  name: string;
+  slug?: string;
+  price?: number;
+}
+
+export interface AdminOffer {
+  id: string;
+  name: string;
+  internalDescription: string;
+  customerDescription: string;
+  offerType: OfferType;
+  applicationMode: OfferApplicationMode;
+  promoCode: string | null;
+  discountValueType: "PERCENTAGE" | "FLAT";
+  discountValue: number;
+  minimumOrderAmount: number;
+  maximumDiscount: number | null;
+  maxApplicationsPerOrder: number;
+  bogoConfig: OfferBogoConfig;
+  applicableProducts: (string | OfferEntityRef)[];
+  applicableCategories: (string | OfferEntityRef)[];
+  isFirstOrderOnly: boolean;
+  startDate: string;
+  expiryDate: string;
+  usageLimit: number | null;
+  usageLimitPerUser: number;
+  usedCount: number;
+  totalDiscountGiven: number;
+  priority: number;
+  isStackable: boolean;
+  canCombineWithCoupon: boolean;
+  canCombineWithAutomatic: boolean;
+  isActive: boolean;
+  isVisibleToCustomers: boolean;
+  createdAt?: string;
+}
+
+export interface OfferDashboardStats {
+  totalOffers: number;
+  activeOffers: number;
+  scheduledOffers: number;
+  expiredOffers: number;
+  totalRedemptions: number;
+  totalDiscountGiven: number;
+}
+
 export interface DeliveryZone {
   id: string;
   pincode: string;

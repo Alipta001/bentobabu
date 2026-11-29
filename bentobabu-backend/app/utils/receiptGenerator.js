@@ -666,6 +666,8 @@ function generateOrderReceiptPdf(order, settings = {}) {
 
       const itemTotal = Number(order.itemTotal || 0);
       const couponDiscount = Number(order.couponDiscount || 0);
+      const offerDiscount = Number(order.offerDiscount || 0);
+      const appliedOffers = Array.isArray(order.appliedOffers) ? order.appliedOffers : [];
       const deliveryCharge = Number(order.deliveryCharge || 0);
       const taxAmount = Number(order.taxAmount || 0);
       const grandTotal = Number(order.grandTotal || 0);
@@ -674,6 +676,28 @@ function generateOrderReceiptPdf(order, settings = {}) {
 
       if (couponDiscount > 0) {
         addSummaryRow('Coupon Discount:', `- ${formatCurrency(couponDiscount)}`, false, true);
+      }
+
+      if (offerDiscount > 0) {
+        addSummaryRow('Offer Discount:', `- ${formatCurrency(offerDiscount)}`, false, true);
+        const offerNotes = appliedOffers
+          .map((ao) => {
+            const freeText =
+              Array.isArray(ao.freeItems) && ao.freeItems.length > 0
+                ? ` (${ao.freeItems.map((fi) => `${fi.quantity}x ${fi.name} free`).join(', ')})`
+                : '';
+            return `${ao.name || 'Offer'}${freeText}`;
+          })
+          .filter(Boolean)
+          .join(', ');
+        if (offerNotes) {
+          doc
+            .font('Helvetica')
+            .fontSize(7)
+            .fillColor('#555555')
+            .text(offerNotes, rightBoxX, rightY - 2, { width: rightBoxWidth });
+          rightY += doc.heightOfString(offerNotes, { width: rightBoxWidth }) + 2;
+        }
       }
 
       addSummaryRow(

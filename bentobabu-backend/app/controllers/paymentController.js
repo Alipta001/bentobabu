@@ -16,6 +16,7 @@ const { validateEnv } = require('../config/env');
 const { redisDelPattern } = require('../config/redis');
 const { getKolkataDateString } = require('../utils/businessDate');
 const DailyInventoryService = require('../services/dailyInventoryService');
+const { OfferEngineService } = require('../services/offerEngineService');
 const orderReceiptService = require('../utils/orderReceiptService');
 const receiptQueue = require('../utils/receiptQueue');
 
@@ -170,6 +171,9 @@ class PaymentController {
         await CouponUsage.deleteOne({ order: lockedOrder._id });
       }
     }
+
+    // 4b. Durable & Idempotent Offer Usage Rollback
+    await OfferEngineService.releaseOffersForOrder({ order: lockedOrder });
 
     // 5. Durable Refund Reconciliation / Request
     // If refund was already processed or is pending at gateway, do NOT trigger duplicate refund

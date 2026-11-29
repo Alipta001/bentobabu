@@ -393,6 +393,8 @@ export default function CheckoutPage() {
 
   const finalSubtotal = checkoutSummary?.itemTotal ?? clientSubtotal;
   const finalDiscount = checkoutSummary?.couponDiscount ?? clientDiscount;
+  const finalOfferDiscount = checkoutSummary?.offerDiscount ?? 0;
+  const appliedOffers = checkoutSummary?.appliedOffers ?? [];
   const finalDelivery = checkoutSummary?.deliveryCharge ?? clientDelivery;
   const finalTax = checkoutSummary?.taxAmount ?? clientTax;
   const finalTotal = checkoutSummary?.grandTotal ?? clientTotal;
@@ -1118,6 +1120,25 @@ export default function CheckoutPage() {
                       <div className="flex justify-between text-emerald-700 font-medium">
                         <span>Coupon Discount ({appliedCoupon?.code})</span>
                         <span>- ₹{finalDiscount}</span>
+                      </div>
+                    )}
+
+                    {finalOfferDiscount > 0 && (
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-emerald-700 font-medium">
+                          <span>
+                            Offer Discount
+                            {appliedOffers.length === 1 ? ` (${appliedOffers[0].name})` : ""}
+                          </span>
+                          <span>- ₹{finalOfferDiscount}</span>
+                        </div>
+                        {appliedOffers.map((ao, idx) =>
+                          Array.isArray(ao.freeItems) && ao.freeItems.length > 0 ? (
+                            <div key={`${ao.name}-${idx}`} className="text-[11px] text-emerald-700/90 pl-2">
+                              Free item: {ao.freeItems.map((fi) => `${fi.quantity}× ${fi.name}`).join(", ")}
+                            </div>
+                          ) : null
+                        )}
                       </div>
                     )}
 

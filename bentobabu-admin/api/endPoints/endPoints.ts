@@ -107,6 +107,15 @@ export const ADMIN_API_ENDPOINTS = {
     UPDATE_STATUS: (id: string) => `/coupons/${id}/status`,
     DELETE: (id: string) => `/coupons/${id}`,
   },
+  OFFERS: {
+    LIST: "/offers/admin",
+    CREATE: "/offers/admin",
+    DETAIL: (id: string) => `/offers/admin/${id}`,
+    UPDATE: (id: string) => `/offers/admin/${id}`,
+    UPDATE_STATUS: (id: string) => `/offers/admin/${id}/status`,
+    DUPLICATE: (id: string) => `/offers/admin/${id}/duplicate`,
+    DELETE: (id: string) => `/offers/admin/${id}`,
+  },
   SETTINGS: {
     GET: "/admin/settings",
     UPDATE: "/admin/settings",

@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Plus, Minus, Check, Clock, Flame, Video, Star } from "lucide-react";
-import { Product } from "@/types";
+import { Plus, Minus, Check, Clock, Flame, Video, Star, Sparkles } from "lucide-react";
+import { Product, PublicOffer } from "@/types";
+import { getBestProductOffer, getOfferBadgeLabel, offerService } from "@/services/offerService";
 import { DietaryBadge } from "@/components/ui/DietaryBadge";
 import { useAppSelector } from "@/store/hooks";
 import { useCartSync } from "@/hooks/useCartSync";
@@ -35,6 +36,19 @@ function ProductCardComponent({
   const { showToast } = useToast();
   const { acceptingOrders } = useOrderingStatus();
   const [justAdded, setJustAdded] = useState(false);
+  const [activeOffers, setActiveOffers] = useState<PublicOffer[]>([]);
+
+  useEffect(() => {
+    let mounted = true;
+    offerService.getPublicOffers().then((list) => {
+      if (mounted) setActiveOffers(list);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const matchedOffer = getBestProductOffer(activeOffers, product);
 
   const productId = product.id || product._id;
   const quantityInCart = useAppSelector((state) => {
@@ -121,6 +135,12 @@ function ProductCardComponent({
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase bg-[#755C2B] text-white shadow-sm">
               <Flame className="w-3 h-3" />
               Bestseller
+            </span>
+          )}
+          {product.isAvailable && matchedOffer && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase bg-[#354B35] text-[#F7F3EA] shadow-sm">
+              <Sparkles className="w-3 h-3 text-[#DFC89B]" />
+              {getOfferBadgeLabel(matchedOffer)}
             </span>
           )}
         </div>
