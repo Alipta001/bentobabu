@@ -23,6 +23,7 @@ import { useAppDispatch } from "@/store/hooks";
 import { applyCoupon } from "@/store/cartSlice";
 import { useCartSync } from "@/hooks/useCartSync";
 import { cartService } from "@/services/cartService";
+import { offerService, OfferEvaluationResult } from "@/services/offerService";
 import { useDeliveryConfig } from "@/hooks/useQueries";
 import { useOrderingStatus } from "@/context/OrderingStatusContext";
 import { getOptimizedImageUrl, isCloudinaryUrl } from "@/utils/mediaUrl";
@@ -44,6 +45,26 @@ export default function CartPage() {
   const [couponError, setCouponError] = useState("");
   const [couponSuccess, setCouponSuccess] = useState("");
   const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
+  const [offerEval, setOfferEval] = useState<OfferEvaluationResult | null>(null);
+
+  useEffect(() => {
+    if (cartItems.length === 0) {
+      setOfferEval(null);
+      return;
+    }
+    let active = true;
+    offerService
+      .evaluateCart(cartItems, appliedCoupon?.code)
+      .then((res) => {
+        if (active) setOfferEval(res);
+      })
+      .catch(() => {
+        // Non-blocking: cart still renders cleanly if evaluation fails temporarily
+      });
+    return () => {
+      active = false;
+    };
+  }, [cartItems, appliedCoupon?.code]);
 
   const subtotal = cartItems.reduce(
     (acc, item) => acc + (item.unitPrice ?? item.product.price) * item.quantity,
@@ -55,7 +76,9 @@ export default function CartPage() {
   const shortfall = isBelowMinimum ? minimumOrderValue - subtotal : 0;
   const hasUnavailableItems = cartItems.some((item) => item.product.isAvailable === false);
 
-  const discount = appliedCoupon
+  const discount = offerEval
+    ? offerEval.totalDiscount
+    : appliedCoupon
     ? appliedCoupon.discountType === "PERCENTAGE"
       ? Math.min(
           Math.round((subtotal * appliedCoupon.discountValue) / 100),
@@ -90,12 +113,40 @@ export default function CartPage() {
     e.preventDefault();
     setCouponError("");
     setCouponSuccess("");
-    if (!couponInput.trim()) return;
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return;
 
     setIsApplyingCoupon(true);
     try {
-      const coupon = await cartService.applyCoupon(couponInput, subtotal);
+      const evaluated = await offerService.evaluateCart(cartItems, code);
+      if (evaluated.couponError) {
+        setCouponError(evaluated.couponError);
+        return;
+      }
+
+      const matchedOffer = evaluated.appliedOffers.find(
+        (o) => o.applicationMode === "COUPON" && o.promoCode?.toUpperCase() === code
+      );
+      if (matchedOffer) {
+        setOfferEval(evaluated);
+        dispatch(
+          applyCoupon({
+            id: matchedOffer.offerId || code,
+            code,
+            description: matchedOffer.conditionsSummary || matchedOffer.name,
+            discountType: matchedOffer.discountValueType === "FLAT" ? "FIXED" : "PERCENTAGE",
+            discountValue: matchedOffer.discountValue || matchedOffer.discountAmount,
+            minimumOrderAmount: 0,
+          })
+        );
+        setCouponSuccess(`Offer ${code} applied successfully!`);
+        setCouponInput("");
+        return;
+      }
+
+      const coupon = await cartService.applyCoupon(code, subtotal);
       dispatch(applyCoupon(coupon));
+      setOfferEval(evaluated);
       setCouponSuccess(`Coupon ${coupon.code} applied successfully!`);
       setCouponInput("");
     } catch (err: unknown) {
@@ -362,6 +413,33 @@ export default function CartPage() {
                       Try code: <strong>HEALTHY50</strong> (₹50 off) or <strong>FIRSTBOWL</strong> (20% off)
                     </div>
                   </form>
+                )}
+
+                {offerEval && offerEval.appliedOffers.length > 0 && (
+                  <div className="space-y-2">
+                    {offerEval.appliedOffers.map((ao, idx) => (
+                      <div
+                        key={`${ao.name}-${idx}`}
+                        className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1"
+                      >
+                        <div className="flex items-center justify-between font-bold">
+                          <span>
+                            {ao.applicationMode === "AUTOMATIC" ? "Auto-Applied: " : "Promo: "}
+                            {ao.name}
+                          </span>
+                          <span>- ₹{ao.discountAmount}</span>
+                        </div>
+                        {ao.conditionsSummary && (
+                          <p className="text-[11px] text-emerald-800">{ao.conditionsSummary}</p>
+                        )}
+                        {Array.isArray(ao.freeItems) && ao.freeItems.length > 0 && (
+                          <p className="text-[11px] font-semibold text-emerald-900">
+                            Free Item: {ao.freeItems.map((fi) => `${fi.quantity}× ${fi.name}`).join(", ")}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 )}
 
                 {couponError && (

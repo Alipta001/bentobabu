@@ -285,6 +285,36 @@ const orderSchema = new mongoose.Schema(
       default: 0,
       min: [0, 'Coupon discount cannot be negative'],
     },
+    offerDiscount: {
+      type: Number,
+      default: 0,
+      min: [0, 'Offer discount cannot be negative'],
+    },
+    appliedOffers: [
+      {
+        offerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Offer', default: null },
+        name: { type: String, required: true },
+        offerType: { type: String, required: true },
+        applicationMode: { type: String, default: 'AUTOMATIC' },
+        promoCode: { type: String, default: null },
+        discountValueType: { type: String, default: 'PERCENTAGE' },
+        discountValue: { type: Number, default: 0 },
+        discountAmount: { type: Number, default: 0, min: 0 },
+        eligibleProductIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Product' }],
+        freeItems: [
+          {
+            productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' },
+            name: { type: String, default: '' },
+            quantity: { type: Number, default: 0 },
+            unitPrice: { type: Number, default: 0 },
+            freeValue: { type: Number, default: 0 },
+            _id: false,
+          },
+        ],
+        conditionsSummary: { type: String, default: '' },
+        _id: false,
+      },
+    ],
     itemTotal: {
       type: Number,
       required: [true, 'Item total is required'],
@@ -378,6 +408,7 @@ const orderSchema = new mongoose.Schema(
       stockRestored: { type: Boolean, default: false },
       slotRestored: { type: Boolean, default: false },
       couponRestored: { type: Boolean, default: false },
+      offerRestored: { type: Boolean, default: false },
     },
     deliveryOTP: {
       type: String,

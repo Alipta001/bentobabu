@@ -223,6 +223,8 @@ export interface Order {
   itemTotal?: number;
   discount: number;
   couponDiscount?: number;
+  offerDiscount?: number;
+  appliedOffers?: AppliedOfferSnapshot[];
   deliveryFee: number;
   deliveryCharge?: number;
   tax: number;
@@ -319,10 +321,57 @@ export interface DeliverySlotsResult {
   maxAdvanceBookingDays?: number;
 }
 
+export interface AppliedOfferSnapshot {
+  offerId?: string;
+  name: string;
+  offerType: "PERCENTAGE" | "FLAT" | "BOGO" | "MIN_ORDER" | "FIRST_ORDER" | string;
+  applicationMode: "AUTOMATIC" | "COUPON" | string;
+  promoCode?: string | null;
+  discountValueType?: "PERCENTAGE" | "FLAT" | string;
+  discountValue?: number;
+  discountAmount: number;
+  freeItems?: Array<{
+    productId: string;
+    name: string;
+    quantity: number;
+    unitPrice: number;
+    freeValue: number;
+  }>;
+  conditionsSummary?: string;
+}
+
+export interface PublicOffer {
+  id: string;
+  name: string;
+  customerDescription: string;
+  offerType: "PERCENTAGE" | "FLAT" | "BOGO" | "MIN_ORDER" | "FIRST_ORDER" | string;
+  applicationMode: "AUTOMATIC" | "COUPON" | string;
+  promoCode?: string | null;
+  discountValueType: "PERCENTAGE" | "FLAT" | string;
+  discountValue: number;
+  minimumOrderAmount: number;
+  maximumDiscount?: number | null;
+  bogoConfig?: {
+    buyQuantity: number;
+    getQuantity: number;
+    sameProduct: boolean;
+    rewardProducts: string[];
+  };
+  applicableProducts: string[];
+  applicableCategories: string[];
+  isFirstOrderOnly: boolean;
+  startDate: string;
+  expiryDate: string;
+  priority: number;
+  conditionsSummary: string;
+}
+
 export interface CheckoutSummary {
   itemTotal: number;
   deliveryCharge: number;
   couponDiscount: number;
+  offerDiscount?: number;
+  appliedOffers?: AppliedOfferSnapshot[];
   taxAmount: number;
   grandTotal: number;
   deliveryZone?: DeliveryZone;

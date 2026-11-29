@@ -51,6 +51,10 @@ export const API_ENDPOINTS = {
   COUPONS: {
     VALIDATE: "/coupons/validate",
   },
+  OFFERS: {
+    PUBLIC: "/offers/public",
+    EVALUATE: "/offers/evaluate",
+  },
   ORDERS: {
     CHECKOUT_SUMMARY: "/orders/checkout-summary",
     CREATE: "/orders",

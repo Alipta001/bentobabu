@@ -91,6 +91,8 @@ export const normalizeOrder = (ord: any): Order => {
     itemTotal: subtotal,
     discount,
     couponDiscount: discount,
+    offerDiscount: Number(ord.offerDiscount || 0),
+    appliedOffers: Array.isArray(ord.appliedOffers) ? ord.appliedOffers : [],
     deliveryFee,
     deliveryCharge: deliveryFee,
     tax,
