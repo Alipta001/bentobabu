@@ -114,7 +114,7 @@ export default function TermsOfServicePage() {
                 </h2>
               </div>
               <p className="text-sm sm:text-base text-[#4A554A] leading-relaxed">
-                BentoBabu is an online food ordering and culinary service operating in India. We curate, prepare, and deliver chef-crafted meals, nutritious balanced bowls, and healthy food selections prepared daily using fresh ingredients.
+                BentoBabu is an online food ordering and culinary service operating in India. We curate, prepare, and deliver Home-crafted meals, nutritious balanced bowls, and healthy food selections prepared daily using fresh ingredients.
               </p>
               <p className="text-sm sm:text-base text-[#4A554A] leading-relaxed">
                 Our kitchen operations are based out of Chandanpukur (Nonachandanpukur) Bazar, Barrackpore, West Bengal – 700122, serving customers across designated operational delivery zones in and around the Barrackpore region.

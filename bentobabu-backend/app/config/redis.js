@@ -11,6 +11,14 @@ const REDIS_COMMAND_TIMEOUT_MS = Math.max(
   parseInt(process.env.REDIS_COMMAND_TIMEOUT_MS || '2000', 10) || 2000
 );
 const PRODUCT_CACHE_VERSION_KEY = 'cache:products:version';
+const PRODUCT_LIST_CACHE_PREFIX = 'cache:products:list:v';
+const GET_VERSIONED_PRODUCT_LIST_LUA = `
+  local ver = redis.call('GET', KEYS[1])
+  if not ver then ver = '1' end
+  local key = ARGV[1] .. ver .. ':' .. ARGV[2]
+  local val = redis.call('GET', key)
+  return { ver, val }
+`;
 
 let redisClient = null;
 let isConnected = false;
@@ -216,6 +224,65 @@ const redisDel = async (...keys) => {
 };
 
 /**
+ * Fetches the current product cache version and cached list payload in a single Redis round-trip.
+ * Falls back safely to version '1' and null data if Redis is unavailable or errors.
+ */
+const getVersionedProductListCache = async (keySuffix) => {
+  const fallbackKey = `${PRODUCT_LIST_CACHE_PREFIX}1:${keySuffix}`;
+  if (!isRedisReady()) {
+    return { version: '1', cacheKey: fallbackKey, data: null };
+  }
+  try {
+    const result = await runWithTimeout(
+      redisClient.eval(GET_VERSIONED_PRODUCT_LIST_LUA, {
+        keys: [PRODUCT_CACHE_VERSION_KEY],
+        arguments: [PRODUCT_LIST_CACHE_PREFIX, String(keySuffix)],
+      }),
+      REDIS_COMMAND_TIMEOUT_MS,
+      'EVAL versioned product cache'
+    );
+    const version = Array.isArray(result) && result[0] ? String(result[0]) : '1';
+    const raw = Array.isArray(result) ? result[1] : null;
+    const cacheKey = `${PRODUCT_LIST_CACHE_PREFIX}${version}:${keySuffix}`;
+    return {
+      version,
+      cacheKey,
+      data: raw ? JSON.parse(raw) : null,
+    };
+  } catch (err) {
+    console.error('[Redis] Versioned product list cache get failed:', err.message);
+    return { version: '1', cacheKey: fallbackKey, data: null };
+  }
+};
+
+/**
+ * Sets multiple Redis cache entries in a single pipelined MULTI/EXEC round-trip.
+ */
+const redisSetMany = async (entries = []) => {
+  if (!isRedisReady() || !Array.isArray(entries) || entries.length === 0) return false;
+  try {
+    const pipeline = redisClient.multi();
+    let count = 0;
+    for (const entry of entries) {
+      if (!entry || !entry.key) continue;
+      const serialized = JSON.stringify(entry.value);
+      if (entry.ttlSeconds && entry.ttlSeconds > 0) {
+        pipeline.set(entry.key, serialized, { EX: entry.ttlSeconds });
+      } else {
+        pipeline.set(entry.key, serialized);
+      }
+      count += 1;
+    }
+    if (count === 0) return false;
+    await runWithTimeout(pipeline.exec(), REDIS_COMMAND_TIMEOUT_MS, `SET_MANY (${count})`);
+    return true;
+  } catch (err) {
+    console.error('[Redis] SetMany pipeline failed:', err.message);
+    return false;
+  }
+};
+
+/**
  * Returns the current O(1) product list cache version
  */
 const getProductCacheVersion = async () => {
@@ -238,11 +305,20 @@ const getProductCacheVersion = async () => {
 const bumpProductCacheVersion = async () => {
   if (!isRedisReady()) return null;
   try {
-    return await runWithTimeout(
+    const nextVersion = await runWithTimeout(
       redisClient.incr(PRODUCT_CACHE_VERSION_KEY),
       REDIS_COMMAND_TIMEOUT_MS,
       'INCR product cache version'
     );
+    // Unset version key defaults to '1' on reads, so the first INCR (0 -> 1) must advance to '2'
+    if (nextVersion === 1) {
+      return await runWithTimeout(
+        redisClient.incr(PRODUCT_CACHE_VERSION_KEY),
+        REDIS_COMMAND_TIMEOUT_MS,
+        'INCR product cache version (init)'
+      );
+    }
+    return nextVersion;
   } catch (err) {
     console.error('[Redis] bumpProductCacheVersion failed:', err.message);
     return null;
@@ -454,9 +530,11 @@ module.exports = {
   disconnectRedis,
   redisGet,
   redisSet,
+  redisSetMany,
   redisDel,
   redisDelPattern,
   getProductCacheVersion,
+  getVersionedProductListCache,
   bumpProductCacheVersion,
   runWithTimeout,
   REDIS_COMMAND_TIMEOUT_MS,

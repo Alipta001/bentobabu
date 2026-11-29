@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useCallback, useRef } from "react";
+import { useEffect, useCallback } from "react";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   setCartItems,
@@ -11,47 +11,139 @@ import {
 } from "@/store/cartSlice";
 import { cartService } from "@/services/cartService";
 import { useUserProfile } from "./useQueries";
-import { Product } from "@/types";
+import { CartItem, Product } from "@/types";
+
+interface CartSyncCoordinatorState {
+  syncedUserId: string | null;
+  inFlightUserId: string | null;
+  inFlightPromise: Promise<void> | null;
+  generation: number;
+}
+
+const coordinatorState: CartSyncCoordinatorState = {
+  syncedUserId: null,
+  inFlightUserId: null,
+  inFlightPromise: null,
+  generation: 0,
+};
+
+/**
+ * Resets module-level cart sync state. Intended for unit tests.
+ */
+export function resetCartSyncState() {
+  coordinatorState.syncedUserId = null;
+  coordinatorState.inFlightUserId = null;
+  coordinatorState.inFlightPromise = null;
+  coordinatorState.generation += 1;
+}
+
+/**
+ * Ensures at most one initial cart sync/merge runs per authenticated user session,
+ * deduplicating concurrent mounts (including React Strict Mode) and discarding
+ * stale responses if the user logs out or switches accounts mid-flight.
+ */
+export function ensureInitialCartSync(
+  userId: string | null | undefined,
+  getLocalCartItems: () => CartItem[],
+  onSyncedItems: (items: CartItem[]) => void
+): Promise<void> | null {
+  if (!userId) {
+    if (
+      coordinatorState.syncedUserId !== null ||
+      coordinatorState.inFlightUserId !== null
+    ) {
+      coordinatorState.syncedUserId = null;
+      coordinatorState.inFlightUserId = null;
+      coordinatorState.inFlightPromise = null;
+      coordinatorState.generation += 1;
+    }
+    return null;
+  }
+
+  if (coordinatorState.syncedUserId === userId) {
+    return null;
+  }
+
+  if (
+    coordinatorState.inFlightUserId === userId &&
+    coordinatorState.inFlightPromise
+  ) {
+    return coordinatorState.inFlightPromise;
+  }
+
+  // User switched mid-flight; invalidate any previous user's pending response
+  if (
+    coordinatorState.inFlightUserId !== null &&
+    coordinatorState.inFlightUserId !== userId
+  ) {
+    coordinatorState.generation += 1;
+  }
+
+  const requestGeneration = coordinatorState.generation;
+  const currentLocal = getLocalCartItems();
+  const syncPromise =
+    currentLocal.length > 0
+      ? cartService.mergeCart(currentLocal)
+      : cartService.getCart();
+
+  coordinatorState.inFlightUserId = userId;
+  const trackedPromise = syncPromise
+    .then(({ items }) => {
+      if (coordinatorState.generation !== requestGeneration) {
+        return;
+      }
+      coordinatorState.syncedUserId = userId;
+      if (Array.isArray(items)) {
+        onSyncedItems(items);
+      }
+    })
+    .catch((err) => {
+      if (coordinatorState.generation === requestGeneration) {
+        console.error("[useCartSync] Initial sync failed:", err);
+      }
+    })
+    .finally(() => {
+      if (coordinatorState.generation === requestGeneration) {
+        coordinatorState.inFlightUserId = null;
+        coordinatorState.inFlightPromise = null;
+      }
+    });
+
+  coordinatorState.inFlightPromise = trackedPromise;
+  return trackedPromise;
+}
+
+/**
+ * Single mount-point owner for initial authenticated cart sync/merge.
+ * Rendered once in Providers so consumer components using useCartSync()
+ * never trigger duplicate GET /cart or POST /cart/merge requests.
+ */
+export function CartSyncOwner() {
+  const dispatch = useAppDispatch();
+  const { data: user } = useUserProfile();
+  const cartItems = useAppSelector((state) => state.cart.items);
+
+  useEffect(() => {
+    const userId = user?.id || (user as { _id?: string } | null)?._id || null;
+    ensureInitialCartSync(
+      userId,
+      () => cartItems,
+      (items) => {
+        dispatch(setCartItems(items));
+      }
+    );
+    // Intentionally keyed on user identity + dispatch; cartItems is read at sync trigger time
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, dispatch]);
+
+  return null;
+}
 
 export function useCartSync() {
   const dispatch = useAppDispatch();
   const { data: user } = useUserProfile();
   const cartItems = useAppSelector((state) => state.cart.items);
   const appliedCoupon = useAppSelector((state) => state.cart.appliedCoupon);
-  const lastSyncedUserRef = useRef<string | null>(null);
-
-  // Sync / merge cart with backend when user logs in or mounts authenticated
-  useEffect(() => {
-    let isCancelled = false;
-    const userId = user?.id || (user as any)?._id;
-
-    if (userId) {
-      if (lastSyncedUserRef.current !== userId) {
-        lastSyncedUserRef.current = userId;
-
-        const currentLocal = cartItems;
-        const syncPromise = currentLocal.length > 0
-          ? cartService.mergeCart(currentLocal)
-          : cartService.getCart();
-
-        syncPromise
-          .then(({ items }) => {
-            if (!isCancelled && Array.isArray(items)) {
-              dispatch(setCartItems(items));
-            }
-          })
-          .catch((err) => {
-            console.error("[useCartSync] Initial sync failed:", err);
-          });
-      }
-    } else {
-      lastSyncedUserRef.current = null;
-    }
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [user, dispatch]);
 
   const addItem = useCallback(
     async (

@@ -6,6 +6,7 @@ const { authenticate, authorize } = require('../middleware/authMiddleware');
 // All admin dashboard analytics endpoints require ADMIN authentication and role
 router.use(authenticate, authorize('ADMIN'));
 
+router.get('/summary', AdminDashboardController.getDashboardSummary);
 router.get('/overview', AdminDashboardController.getOverview);
 router.get('/revenue', AdminDashboardController.getRevenue);
 router.get('/orders', AdminDashboardController.getOrders);

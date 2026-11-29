@@ -23,6 +23,7 @@ const { validateEnv } = require('../config/env');
 const { sendSignupOtpEmail } = require('../utils/email');
 const { Msg91WidgetService } = require('../services/msg91WidgetService');
 const { GoogleAuthService } = require('../services/googleAuthService');
+const { invalidateAuthUserCache } = require('../services/authCacheService');
 const {
   normalizePhone,
   maskEmail,
@@ -1524,6 +1525,7 @@ class AuthController {
           { user: userId, revokedAt: null },
           { $set: { revokedAt: new Date() } }
         );
+        await invalidateAuthUserCache(userId);
       }
 
       // Clear all role-specific auth cookies
@@ -1611,6 +1613,7 @@ class AuthController {
       }
 
       await req.user.save();
+      await invalidateAuthUserCache(req.user._id);
 
       return res.status(200).json({
         success: true,
@@ -1674,6 +1677,7 @@ class AuthController {
         if (existingUser) {
           existingUser.isPhoneVerified = true;
           await existingUser.save();
+          await invalidateAuthUserCache(existingUser._id);
         }
 
         // 2. If authenticated user matches, update their verification status as well
@@ -1682,6 +1686,7 @@ class AuthController {
             { _id: req.user._id },
             { $set: { isPhoneVerified: true } }
           );
+          await invalidateAuthUserCache(req.user._id);
         }
 
         return res.status(200).json({

@@ -45,6 +45,16 @@ export function useRevenueAnalytics(period: string = "30d") {
   });
 }
 
+export function useDashboardSummary(params?: AnalyticsFilterParams) {
+  return useQuery({
+    queryKey: ["admin", "dashboard", "summary", params],
+    queryFn: () => analyticsService.getDashboardSummary(params),
+    staleTime: 30 * 1000,
+    refetchInterval: 30000,
+    refetchOnWindowFocus: false,
+  });
+}
+
 export function useDashboardOverview(params?: AnalyticsFilterParams) {
   return useQuery({
     queryKey: ["admin", "dashboard", "overview", params],

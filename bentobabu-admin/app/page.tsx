@@ -19,15 +19,7 @@ import {
 import { AdminShell } from "@/components/layout/AdminShell";
 import { DateRangePreset } from "@/types";
 import {
-  useDashboardOverview,
-  useDashboardRevenue,
-  useDashboardOrders,
-  useDashboardProducts,
-  useDashboardCustomers,
-  useDashboardLocations,
-  useDashboardPayments,
-  useDashboardDelivery,
-  useDashboardPeakHours,
+  useDashboardSummary,
 } from "@/hooks/useAdminQueries";
 
 import { DateRangeFilter } from "@/components/dashboard/DateRangeFilter";
@@ -51,60 +43,32 @@ export default function AdminDashboardPage() {
     endDate: period === "custom" ? customEnd : undefined,
   };
 
-  // Queries for all sections with shared date filter
+  // Single consolidated dashboard query for all sections with shared date filter
   const {
-    data: overview,
-    isLoading: isOverviewLoading,
-    refetch: refetchOverview,
-  } = useDashboardOverview(filterParams);
+    data: dashboardSummary,
+    isLoading: isDashboardLoading,
+    refetch: refetchDashboardSummary,
+  } = useDashboardSummary(filterParams);
 
-  const {
-    data: revenueData,
-    isLoading: isRevenueLoading,
-    refetch: refetchRevenue,
-  } = useDashboardRevenue(filterParams);
+  const overview = dashboardSummary?.overview;
+  const revenueData = dashboardSummary?.revenue;
+  const ordersData = dashboardSummary?.orders;
+  const productsData = dashboardSummary?.products;
+  const customersData = dashboardSummary?.customers;
+  const locationsData = dashboardSummary?.locations;
+  const paymentsData = dashboardSummary?.payments;
+  const deliveryData = dashboardSummary?.delivery;
+  const peakHoursData = dashboardSummary?.peakHours;
 
-  const {
-    data: ordersData,
-    isLoading: isOrdersLoading,
-    refetch: refetchOrders,
-  } = useDashboardOrders(filterParams);
-
-  const {
-    data: productsData,
-    isLoading: isProductsLoading,
-    refetch: refetchProducts,
-  } = useDashboardProducts(filterParams);
-
-  const {
-    data: customersData,
-    isLoading: isCustomersLoading,
-    refetch: refetchCustomers,
-  } = useDashboardCustomers(filterParams);
-
-  const {
-    data: locationsData,
-    isLoading: isLocationsLoading,
-    refetch: refetchLocations,
-  } = useDashboardLocations(filterParams);
-
-  const {
-    data: paymentsData,
-    isLoading: isPaymentsLoading,
-    refetch: refetchPayments,
-  } = useDashboardPayments(filterParams);
-
-  const {
-    data: deliveryData,
-    isLoading: isDeliveryLoading,
-    refetch: refetchDelivery,
-  } = useDashboardDelivery(filterParams);
-
-  const {
-    data: peakHoursData,
-    isLoading: isPeakHoursLoading,
-    refetch: refetchPeakHours,
-  } = useDashboardPeakHours(filterParams);
+  const isOverviewLoading = isDashboardLoading;
+  const isRevenueLoading = isDashboardLoading;
+  const isOrdersLoading = isDashboardLoading;
+  const isProductsLoading = isDashboardLoading;
+  const isCustomersLoading = isDashboardLoading;
+  const isLocationsLoading = isDashboardLoading;
+  const isPaymentsLoading = isDashboardLoading;
+  const isDeliveryLoading = isDashboardLoading;
+  const isPeakHoursLoading = isDashboardLoading;
 
   const handleFilterChange = (params: {
     period: DateRangePreset;
@@ -117,15 +81,7 @@ export default function AdminDashboardPage() {
   };
 
   const handleRefreshAll = () => {
-    refetchOverview();
-    refetchRevenue();
-    refetchOrders();
-    refetchProducts();
-    refetchCustomers();
-    refetchLocations();
-    refetchPayments();
-    refetchDelivery();
-    refetchPeakHours();
+    refetchDashboardSummary();
   };
 
   return (

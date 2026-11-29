@@ -14,6 +14,7 @@ const {
 const { sendSignupOtpEmail } = require('../utils/email');
 const { uploadDocumentToCloudinary } = require('../utils/documentUploader');
 const NotificationDispatcher = require('../utils/notificationDispatcher');
+const { invalidateAuthUserCache } = require('../services/authCacheService');
 
 const BCRYPT_ROUNDS = 12;
 
@@ -344,6 +345,7 @@ class DeliveryOnboardingController {
           user.profileImage = documents.profilePhoto.secureUrl;
         }
         await user.save();
+        await invalidateAuthUserCache(user._id);
       } else {
         user = await User.create({
           name: fullName,

@@ -8,9 +8,8 @@ import { authService } from "@/services/authService";
 import { deliveryService } from "@/services/deliveryService";
 import { notificationService } from "@/services/notificationService";
 import { videoService } from "@/services/videoService";
-import { brandService } from "@/services/brandService";
 import { useBrandConfig, BRAND_QUERY_KEY } from "@/hooks/useBrandConfig";
-import { CartItem, ProductFilterOptions, Address, VideoFilterOptions } from "@/types";
+import { ProductFilterOptions, Address, VideoFilterOptions } from "@/types";
 import { INITIAL_PRODUCTS } from "@/lib/data/products";
 
 export const QUERY_KEYS = {
@@ -49,6 +48,8 @@ export function useCategory(slug: string) {
     queryKey: QUERY_KEYS.CATEGORY(slug),
     queryFn: () => categoryService.getBySlug(slug),
     enabled: !!slug,
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -56,8 +57,8 @@ export function useProducts(filters?: ProductFilterOptions) {
   return useQuery({
     queryKey: QUERY_KEYS.PRODUCTS(filters),
     queryFn: ({ signal }) => productService.getAll(filters, signal),
-    staleTime: 5 * 1000,
-    refetchOnWindowFocus: true,
+    staleTime: 30 * 1000,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -66,8 +67,8 @@ export function useProduct(slug: string) {
     queryKey: QUERY_KEYS.PRODUCT(slug),
     queryFn: () => productService.getBySlug(slug),
     enabled: !!slug,
-    staleTime: 5 * 1000,
-    refetchOnWindowFocus: true,
+    staleTime: 30 * 1000,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -85,6 +86,8 @@ export function useRelatedProducts(productId: string) {
     queryKey: QUERY_KEYS.RELATED_PRODUCTS(productId),
     queryFn: () => productService.getRelated(productId),
     enabled: !!productId,
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 }
 

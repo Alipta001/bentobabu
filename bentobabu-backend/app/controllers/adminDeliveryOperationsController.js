@@ -7,6 +7,7 @@ const {
   RefreshSession,
   SystemSetting,
 } = require('../models');
+const { invalidateAuthUserCache } = require('../services/authCacheService');
 
 const CONNECTION_TIMEOUT_MS = parseInt(process.env.DELIVERY_CONNECTION_TIMEOUT_MS, 10) || 60000;
 const LOCATION_FRESH_MS = parseInt(process.env.DELIVERY_LOCATION_FRESH_MS, 10) || 120000;
@@ -630,6 +631,7 @@ class AdminDeliveryOperationsController {
       if (normalizedStatus === 'SUSPENDED') {
         user.isActive = false;
         await user.save();
+        await invalidateAuthUserCache(user._id);
 
         if (application) {
           application.status = 'SUSPENDED';
@@ -656,6 +658,7 @@ class AdminDeliveryOperationsController {
         // Reactivating partner
         user.isActive = true;
         await user.save();
+        await invalidateAuthUserCache(user._id);
 
         if (application) {
           application.status = 'APPROVED';

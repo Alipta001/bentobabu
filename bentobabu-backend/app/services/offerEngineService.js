@@ -462,16 +462,20 @@ class OfferEngineService {
         user: userId,
         orderStatus: { $ne: 'CANCELLED' },
       });
-      const usagesQuery = candidateIds.length > 0
-        ? OfferUsage.aggregate([
-            { $match: { user: new mongoose.Types.ObjectId(userId), offer: { $in: candidateIds } } },
-            { $group: { _id: '$offer', count: { $sum: 1 } } },
-          ])
-        : Promise.resolve([]);
+      let usagesPromise;
+      if (candidateIds.length > 0) {
+        const usagesAggregate = OfferUsage.aggregate([
+          { $match: { user: new mongoose.Types.ObjectId(userId), offer: { $in: candidateIds } } },
+          { $group: { _id: '$offer', count: { $sum: 1 } } },
+        ]);
+        usagesPromise = session ? usagesAggregate.session(session) : usagesAggregate;
+      } else {
+        usagesPromise = Promise.resolve([]);
+      }
 
       const [priorCount, usageRows] = await Promise.all([
         session ? priorOrderQuery.session(session) : priorOrderQuery,
-        session ? usagesQuery.session(session) : usagesQuery,
+        usagesPromise,
       ]);
 
       hasPriorOrders = priorCount > 0;
