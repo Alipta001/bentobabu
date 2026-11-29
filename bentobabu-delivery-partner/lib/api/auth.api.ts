@@ -87,4 +87,79 @@ export const authApi = {
     }
     return updatedUser;
   },
+
+  async forgotPassword(email: string): Promise<{
+    maskedEmail: string;
+    expiresInSeconds: number;
+    resendCooldownSeconds: number;
+    message: string;
+  }> {
+    const cleanEmail = email.trim().toLowerCase();
+    const response = await apiClient.post<{
+      success: boolean;
+      message?: string;
+      data?: {
+        expiresInSeconds: number;
+        resendCooldownSeconds: number;
+      };
+    }>("/auth/forgot-password", {
+      email: cleanEmail,
+      accountType: "DELIVERY",
+    });
+    const data = response.data?.data;
+    const [localPart, domainPart] = cleanEmail.split("@");
+    const localMasked =
+      localPart && domainPart
+        ? `${localPart.slice(0, 2)}${"*".repeat(Math.max(1, localPart.length - 2))}@${domainPart}`
+        : cleanEmail;
+    return {
+      maskedEmail: localMasked,
+      expiresInSeconds: data?.expiresInSeconds || 300,
+      resendCooldownSeconds: data?.resendCooldownSeconds || 60,
+      message:
+        response.data?.message ||
+        "If an eligible account exists for this email, a 6-digit verification code has been sent.",
+    };
+  },
+
+  async verifyResetOtp(
+    email: string,
+    otp: string
+  ): Promise<{ resetToken: string; expiresInSeconds: number }> {
+    const response = await apiClient.post<{
+      success: boolean;
+      data?: { resetToken: string; expiresInSeconds: number };
+    }>("/auth/verify-reset-otp", {
+      email: email.trim().toLowerCase(),
+      otp: otp.trim(),
+      accountType: "DELIVERY",
+    });
+    if (!response.data?.data?.resetToken) {
+      throw new Error("Verification succeeded without a reset token.");
+    }
+    return response.data.data;
+  },
+
+  async resetPassword(payload: {
+    email: string;
+    resetToken: string;
+    newPassword: string;
+    confirmPassword: string;
+  }): Promise<{ message: string }> {
+    const response = await apiClient.post<{ success: boolean; message?: string }>(
+      "/auth/reset-password",
+      {
+        email: payload.email.trim().toLowerCase(),
+        accountType: "DELIVERY",
+        resetToken: payload.resetToken,
+        newPassword: payload.newPassword,
+        confirmPassword: payload.confirmPassword,
+      }
+    );
+    return {
+      message:
+        response.data?.message ||
+        "Password has been reset successfully. Please sign in with your new password.",
+    };
+  },
 };
