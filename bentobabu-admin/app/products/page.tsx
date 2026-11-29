@@ -125,8 +125,8 @@ function ProductsContent() {
     const initialCategoryIds = Array.isArray(p.categoryIds) && p.categoryIds.length > 0
       ? p.categoryIds
       : p.category
-      ? [typeof p.category === "object" ? p.category.id || p.category._id || "" : (p.category as string)]
-      : [];
+        ? [typeof p.category === "object" ? p.category.id || p.category._id || "" : (p.category as string)]
+        : [];
 
     setFormData({
       slug: p.slug,
@@ -371,11 +371,10 @@ function ProductsContent() {
 
                     <td className="py-3.5 px-4">
                       <span
-                        className={`font-semibold ${
-                          p.stockQuantity <= p.lowStockThreshold
-                            ? "text-red-700 font-bold"
-                            : "text-[#1F271F]"
-                        }`}
+                        className={`font-semibold ${p.stockQuantity <= p.lowStockThreshold
+                          ? "text-red-700 font-bold"
+                          : "text-[#1F271F]"
+                          }`}
                       >
                         {p.stockQuantity} units
                       </span>
@@ -400,11 +399,10 @@ function ProductsContent() {
                             isAvailable: !p.isAvailable,
                           })
                         }
-                        className={`px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer transition-colors ${
-                          p.isAvailable
-                            ? "bg-emerald-100 text-emerald-900 hover:bg-emerald-200"
-                            : "bg-amber-100 text-amber-900 hover:bg-amber-200"
-                        }`}
+                        className={`px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer transition-colors ${p.isAvailable
+                          ? "bg-emerald-100 text-emerald-900 hover:bg-emerald-200"
+                          : "bg-amber-100 text-amber-900 hover:bg-amber-200"
+                          }`}
                         title="Toggle customer ordering availability"
                       >
                         {p.isAvailable ? "Available" : "Unavailable"}
@@ -419,11 +417,10 @@ function ProductsContent() {
                             isActive: p.isActive === false ? true : false,
                           })
                         }
-                        className={`px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer transition-colors ${
-                          p.isActive !== false
-                            ? "bg-teal-50 text-teal-800 border border-teal-200 hover:bg-teal-100"
-                            : "bg-gray-100 text-gray-500 border border-gray-300 hover:bg-gray-200"
-                        }`}
+                        className={`px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer transition-colors ${p.isActive !== false
+                          ? "bg-teal-50 text-teal-800 border border-teal-200 hover:bg-teal-100"
+                          : "bg-gray-100 text-gray-500 border border-gray-300 hover:bg-gray-200"
+                          }`}
                         title="Activate or Deactivate product in master catalog without deleting"
                       >
                         {p.isActive !== false ? "Active" : "Inactive"}
@@ -598,13 +595,13 @@ function ProductsContent() {
                           const initialVariants =
                             checked && (!formData.variants || formData.variants.length === 0)
                               ? [
-                                  {
-                                    name: "Option 1",
-                                    price: formData.price,
-                                    isAvailable: true,
-                                    sortOrder: 1,
-                                  },
-                                ]
+                                {
+                                  name: "Option 1",
+                                  price: formData.price,
+                                  isAvailable: true,
+                                  sortOrder: 1,
+                                },
+                              ]
                               : formData.variants || [];
                           setFormData({
                             ...formData,

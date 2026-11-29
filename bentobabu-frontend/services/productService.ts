@@ -53,8 +53,8 @@ export const normalizeProduct = (item: any): Product => {
   const rawImages = Array.isArray(item.images) && item.images.length > 0
     ? item.images
     : item.imageUrl
-    ? [item.imageUrl]
-    : ["https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80"];
+      ? [item.imageUrl]
+      : ["https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80"];
 
   const images = deduplicateUrls(rawImages);
 
@@ -88,15 +88,15 @@ export const normalizeProduct = (item: any): Product => {
     typeof item.preparationTime === "number"
       ? item.preparationTime
       : typeof item.preparationTimeMinutes === "number"
-      ? item.preparationTimeMinutes
-      : undefined;
+        ? item.preparationTimeMinutes
+        : undefined;
 
   const rawServing = item.portionSize ?? item.servingSize;
   const trimmedServing = typeof rawServing === "string" ? rawServing.trim() : "";
   const servingSize =
     trimmedServing &&
-    trimmedServing.toLowerCase() !== "null" &&
-    trimmedServing.toLowerCase() !== "undefined"
+      trimmedServing.toLowerCase() !== "null" &&
+      trimmedServing.toLowerCase() !== "undefined"
       ? trimmedServing
       : undefined;
 
@@ -137,13 +137,13 @@ export const normalizeProduct = (item: any): Product => {
     variantLabel: item.variantLabel || "Choose Option",
     variants: Array.isArray(item.variants)
       ? item.variants.map((v: any, idx: number) => ({
-          _id: v._id || v.id,
-          id: v.id || v._id,
-          name: v.name,
-          price: typeof v.price === "number" ? v.price : Number(v.price) || 0,
-          isAvailable: v.isAvailable !== false,
-          sortOrder: v.sortOrder ?? idx + 1,
-        }))
+        _id: v._id || v.id,
+        id: v.id || v._id,
+        name: v.name,
+        price: typeof v.price === "number" ? v.price : Number(v.price) || 0,
+        isAvailable: v.isAvailable !== false,
+        sortOrder: v.sortOrder ?? idx + 1,
+      }))
       : [],
   };
 };
