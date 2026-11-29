@@ -1,9 +1,11 @@
-import { AdminShell } from "@/components/layout/AdminShell";
-
 export default function AdminDashboardLoading() {
   return (
-    <AdminShell>
-      <div className="space-y-6 animate-pulse" aria-busy="true" aria-label="Loading admin dashboard">
+    <div
+      className="min-h-screen bg-[#F9F7F1] p-6 lg:p-8"
+      aria-busy="true"
+      aria-label="Loading admin dashboard"
+    >
+      <div className="max-w-7xl mx-auto space-y-6 animate-pulse">
         <div className="flex items-center justify-between">
           <div className="h-8 w-56 rounded-xl bg-stone-200" />
           <div className="h-9 w-36 rounded-lg bg-stone-200" />
@@ -21,6 +23,6 @@ export default function AdminDashboardLoading() {
           <div className="h-80 rounded-2xl bg-white border border-stone-200" />
         </div>
       </div>
-    </AdminShell>
+    </div>
   );
 }
