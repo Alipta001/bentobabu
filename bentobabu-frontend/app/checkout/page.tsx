@@ -1050,7 +1050,7 @@ export default function CheckoutPage() {
                       <div className="space-y-1">
                         <div className="flex items-center gap-2 font-bold text-xs text-[#222922]">
                           <CreditCard className="w-4 h-4 text-[#B99A60]" />
-                          <span>Razorpay Online (UPI, Cards, NetBanking)</span>
+                          <span>Pay Online (UPI, Cards, NetBanking)</span>
                         </div>
                         <div className="text-[11px] text-[#6B776A] leading-relaxed">
                           Secure instant bank verification with 256-bit SSL encryption.
