@@ -19,8 +19,11 @@ const userSchema = new mongoose.Schema(
     },
     phone: {
       type: String,
+      sparse: true,
+      unique: true,
       trim: true,
       match: [/^\d{10}$/, 'Please enter a valid 10-digit Indian mobile number'],
+      index: true,
     },
     googleId: {
       type: String,
@@ -103,15 +106,6 @@ const userSchema = new mongoose.Schema(
         return ret;
       },
     },
-  }
-);
-
-// Allow multiple users without a phone (missing or null) while enforcing uniqueness on real phone strings
-userSchema.index(
-  { phone: 1 },
-  {
-    unique: true,
-    partialFilterExpression: { phone: { $type: 'string' } },
   }
 );
 

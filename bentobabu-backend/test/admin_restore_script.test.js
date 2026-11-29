@@ -161,7 +161,7 @@ async function runTests() {
     );
     console.log('PASS 3: Email, password length, and phone schema validations enforced.');
 
-    // 4. Duplicate prevention: abort if email already exists (customer) or if an active ADMIN already exists
+    // 4. Duplicate prevention: abort if email already exists, phone already exists, or active ADMIN exists
     await assert.rejects(
       () =>
         runRestore({
@@ -169,6 +169,19 @@ async function runTests() {
           argv: [],
         }),
       /already exists/
+    );
+    await assert.rejects(
+      () =>
+        runRestore({
+          env: {
+            ...baseEnv,
+            DRY_RUN: 'true',
+            RECOVERY_ADMIN_EMAIL: targetEmail,
+            RECOVERY_ADMIN_PHONE: existingCustomer.phone,
+          },
+          argv: [],
+        }),
+      /RECOVERY_ADMIN_PHONE/
     );
 
     duplicateAdmin = await User.create({
@@ -215,12 +228,14 @@ async function runTests() {
     assert.strictEqual(stillLocked.isLocked, true, 'Dry-run must not clear Redis lockout');
     console.log('PASS 5: Dry-run performs zero DB or Redis writes.');
 
-    // 6. Execute restoration -> creates ADMIN with single bcrypt cost-12 hash, truthful verification flags, clears Redis lockout
+    // 6. Execute Option A restoration with supplied unique 10-digit phone -> creates ADMIN with single bcrypt cost-12 hash, truthful verification flags, clears Redis lockout
+    const adminPhone = `95${String(ts).slice(-8)}`;
     const execRes = await runRestore({
       env: {
         ...baseEnv,
         CONFIRM_PRODUCTION_ADMIN_RESTORE: CONFIRMATION_TOKEN,
         RECOVERY_ADMIN_EMAIL: `  ${targetEmail.toUpperCase()}  `,
+        RECOVERY_ADMIN_PHONE: adminPhone,
         RECOVERY_NEW_PASSWORD: password,
       },
       argv: [],
@@ -238,6 +253,7 @@ async function runTests() {
     const savedAdmin = await User.findById(createdAdminId).select('+password').lean();
     assert.ok(savedAdmin, 'Restored admin must exist in DB');
     assert.strictEqual(savedAdmin.email, targetEmail);
+    assert.strictEqual(savedAdmin.phone, adminPhone);
     assert.strictEqual(savedAdmin.role, 'ADMIN');
     assert.strictEqual(savedAdmin.isActive, true);
     assert.strictEqual(savedAdmin.isEmailVerified, false);
@@ -258,26 +274,20 @@ async function runTests() {
     assert.strictEqual(reloadedProd.price, 349);
     assert.strictEqual(reloadedProd.stockQuantity, 20);
 
-    // 8. Verify User schema declares partialFilterExpression for phone uniqueness & duplicate real phones are rejected
-    const declaredIndexes = User.schema.indexes();
-    const phoneSchemaIdx = declaredIndexes.find(([keys]) => keys && keys.phone === 1);
-    assert.ok(phoneSchemaIdx, 'User schema must declare phone index');
-    assert.strictEqual(phoneSchemaIdx[1].unique, true);
-    assert.deepStrictEqual(phoneSchemaIdx[1].partialFilterExpression, { phone: { $type: 'string' } });
-
+    // 8. Verify duplicate real phone numbers are rejected by MongoDB unique index
     await assert.rejects(
       () =>
         User.create({
           name: `Dup Phone ${ts}`,
           email: `dup_phone_${ts}@example.com`,
-          phone: existingCustomer.phone,
+          phone: adminPhone,
           password: 'HashPlaceholder123',
           role: 'CUSTOMER',
         }),
       (err) => err && err.code === 11000
     );
 
-    console.log('PASS 6: Execute mode creates ADMIN without phone alongside no-phone users, rejects duplicate real phones, and preserves all other records.');
+    console.log('PASS 6: Option A execute mode creates ADMIN with supplied phone, rejects duplicate real phones, clears lockout, and preserves all other records.');
     console.log('ALL ADMIN RESTORE SCRIPT TESTS PASSED');
   } finally {
     await redisConfig.initRedis().catch(() => {});
