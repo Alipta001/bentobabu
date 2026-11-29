@@ -28,6 +28,7 @@ async function runTests() {
 
   let createdAdminId = null;
   let existingCustomer = null;
+  let noPhoneCustomer = null;
   let duplicateAdmin = null;
   let category = null;
   let product = null;
@@ -41,6 +42,15 @@ async function runTests() {
       name: `Restore Existing Customer ${ts}`,
       email: existingCustEmail,
       phone: `94${String(ts).slice(-8)}`,
+      password: await bcrypt.hash('CustPass@123', 12),
+      role: 'CUSTOMER',
+      isActive: true,
+      isEmailVerified: true,
+    });
+
+    noPhoneCustomer = await User.create({
+      name: `No Phone Customer ${ts}`,
+      email: `nophone_cust_${ts}@example.com`,
       password: await bcrypt.hash('CustPass@123', 12),
       role: 'CUSTOMER',
       isActive: true,
@@ -247,13 +257,34 @@ async function runTests() {
     assert.strictEqual(reloadedProd.name, product.name);
     assert.strictEqual(reloadedProd.price, 349);
     assert.strictEqual(reloadedProd.stockQuantity, 20);
-    console.log('PASS 6: Execute mode creates ADMIN safely, prevents double hashing, clears lockout, and preserves all other records.');
+
+    // 8. Verify User schema declares partialFilterExpression for phone uniqueness & duplicate real phones are rejected
+    const declaredIndexes = User.schema.indexes();
+    const phoneSchemaIdx = declaredIndexes.find(([keys]) => keys && keys.phone === 1);
+    assert.ok(phoneSchemaIdx, 'User schema must declare phone index');
+    assert.strictEqual(phoneSchemaIdx[1].unique, true);
+    assert.deepStrictEqual(phoneSchemaIdx[1].partialFilterExpression, { phone: { $type: 'string' } });
+
+    await assert.rejects(
+      () =>
+        User.create({
+          name: `Dup Phone ${ts}`,
+          email: `dup_phone_${ts}@example.com`,
+          phone: existingCustomer.phone,
+          password: 'HashPlaceholder123',
+          role: 'CUSTOMER',
+        }),
+      (err) => err && err.code === 11000
+    );
+
+    console.log('PASS 6: Execute mode creates ADMIN without phone alongside no-phone users, rejects duplicate real phones, and preserves all other records.');
     console.log('ALL ADMIN RESTORE SCRIPT TESTS PASSED');
   } finally {
     await redisConfig.initRedis().catch(() => {});
     await redisConfig.clearFailedLogin(targetEmail).catch(() => {});
     if (createdAdminId) await User.deleteOne({ _id: createdAdminId });
     if (duplicateAdmin) await User.deleteOne({ _id: duplicateAdmin._id });
+    if (noPhoneCustomer) await User.deleteOne({ _id: noPhoneCustomer._id });
     if (existingCustomer) await User.deleteOne({ _id: existingCustomer._id });
     if (product) await Product.deleteOne({ _id: product._id });
     if (category) await Category.deleteOne({ _id: category._id });

@@ -164,12 +164,19 @@ async function runRestore(options = {}) {
 
     await initRedis();
 
-    const [activeAdminCount, existingEmailDoc, existingPhoneDoc, lockoutBefore] = await Promise.all([
-      User.countDocuments({ role: 'ADMIN', isActive: true }),
-      User.exists({ email: normalizedEmail }),
-      rawPhone ? User.exists({ phone: rawPhone }) : Promise.resolve(null),
-      checkFailedLoginStatus(normalizedEmail),
-    ]);
+    const [activeAdminCount, existingEmailDoc, existingPhoneDoc, lockoutBefore, userIndexes] =
+      await Promise.all([
+        User.countDocuments({ role: 'ADMIN', isActive: true }),
+        User.exists({ email: normalizedEmail }),
+        rawPhone ? User.exists({ phone: rawPhone }) : Promise.resolve(null),
+        checkFailedLoginStatus(normalizedEmail),
+        User.collection.indexes().catch(() => []),
+      ]);
+
+    const phoneIndex = userIndexes.find((idx) => idx.name === 'phone_1') || null;
+    const isPhoneIndexSafeForNull = Boolean(
+      !phoneIndex || phoneIndex.sparse === true || phoneIndex.partialFilterExpression
+    );
 
     if (activeAdminCount > 0) {
       throw new Error(
@@ -192,11 +199,23 @@ async function runRestore(options = {}) {
       database: activeDbName,
       email: maskEmail(normalizedEmail),
       role: 'ADMIN',
+      hasPhoneProvided: Boolean(rawPhone),
+      phoneIndexSafeForMissing: isPhoneIndexSafeForNull,
       activeAdminCount,
       redisReady: isRedisReady(),
       lockoutBefore,
     };
     console.log('[AdminRestore]', JSON.stringify(preflightAudit));
+
+    if (!rawPhone && !isPhoneIndexSafeForNull) {
+      const msg =
+        'phone_1 index on users is unique but non-sparse (missing/null phones collide). Either supply RECOVERY_ADMIN_PHONE or migrate phone_1 to a partial unique index first.';
+      if (isDryRun) {
+        console.warn('[AdminRestore][WARN]', msg);
+      } else {
+        throw new Error(`Abort: ${msg}`);
+      }
+    }
 
     if (isDryRun) {
       return {
