@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const { User, RefreshSession } = require('../models');
 const { normalizePhone } = require('../utils/sms');
+const { invalidateAuthUserCache } = require('../services/authCacheService');
 
 const BCRYPT_ROUNDS = 12;
 
@@ -174,6 +175,7 @@ class AdminUserController {
 
       targetUser.isActive = isActive;
       await targetUser.save();
+      await invalidateAuthUserCache(targetUser._id);
 
       if (isActive === false) {
         await RefreshSession.deleteMany({ user: targetUser._id });
@@ -244,6 +246,7 @@ class AdminUserController {
 
       targetUser.role = upperRole;
       await targetUser.save();
+      await invalidateAuthUserCache(targetUser._id);
 
       const userObj = targetUser.toObject();
       delete userObj.password;

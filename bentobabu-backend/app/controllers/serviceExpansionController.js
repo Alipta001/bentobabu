@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const { ServiceExpansionVote, DeliveryZone } = require('../models');
 const { normalizePincode } = require('../utils/pincode');
+const { redisDelPattern } = require('../config/redis');
 
 /**
  * Class-based Controller for Service Area Expansion Voting System
@@ -92,6 +93,7 @@ class ServiceExpansionController {
         if (customerPhone && customerPhone.trim()) existingVote.customerPhone = customerPhone.trim();
         if (anonId && !existingVote.anonymousIdentifier) existingVote.anonymousIdentifier = anonId;
         await existingVote.save();
+        await redisDelPattern('cache:admin:dashboard:*').catch(() => {});
 
         return res.status(200).json({
           success: true,
@@ -120,6 +122,7 @@ class ServiceExpansionController {
         customerPhone: customerPhone ? customerPhone.trim() : (req.user?.phone || ''),
         source: source || 'CHECKOUT_UNSERVICEABLE',
       });
+      await redisDelPattern('cache:admin:dashboard:*').catch(() => {});
 
       return res.status(201).json({
         success: true,
@@ -408,6 +411,8 @@ class ServiceExpansionController {
           message: 'No votes found for the specified PIN code',
         });
       }
+
+      await redisDelPattern('cache:admin:dashboard:*').catch(() => {});
 
       res.status(200).json({
         success: true,

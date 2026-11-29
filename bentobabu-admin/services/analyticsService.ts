@@ -20,7 +20,30 @@ export interface AnalyticsFilterParams {
   endDate?: string;
 }
 
+export interface DashboardSummaryResponse {
+  overview: DashboardOverviewResponse;
+  revenue: DashboardRevenueResponse;
+  orders: DashboardOrdersResponse;
+  products: DashboardProductsResponse;
+  customers: DashboardCustomersResponse;
+  locations: DashboardLocationsResponse;
+  payments: DashboardPaymentsResponse;
+  delivery: DashboardDeliveryResponse;
+  peakHours: DashboardPeakHoursResponse;
+}
+
 export const analyticsService = {
+  /**
+   * Consolidated dashboard summary (all 9 analytics sections in a single request)
+   */
+  async getDashboardSummary(params?: AnalyticsFilterParams): Promise<DashboardSummaryResponse> {
+    const res = await adminApiClient.get<{
+      success: boolean;
+      data: DashboardSummaryResponse;
+    }>(ADMIN_API_ENDPOINTS.DASHBOARD.SUMMARY, { params });
+    return res.data.data;
+  },
+
   /**
    * Primary KPI overview cards with historical period comparisons
    */

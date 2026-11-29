@@ -6,8 +6,11 @@
  */
 
 const { verifyAccessToken } = require('../utils/token');
-const { User } = require('../models');
 const { validateEnv } = require('../config/env');
+const {
+  loadAuthorizedUser,
+  isSensitiveAuthBypassRoute,
+} = require('../services/authCacheService');
 
 const env = validateEnv();
 
@@ -124,9 +127,10 @@ const authenticate = async (req, res, next) => {
       });
     }
 
-    // Always fetch authoritative user state from MongoDB (never trust client-supplied roles)
+    // Fetch authoritative user state (Redis projection with safe MongoDB fallback & sensitive-route bypass)
     const userId = decoded.userId || decoded.id;
-    const user = await User.findById(userId);
+    const bypassCache = isSensitiveAuthBypassRoute(urlPath);
+    const { user } = await loadAuthorizedUser(userId, { bypassCache });
 
     if (!user) {
       return res.status(401).json({
@@ -203,7 +207,7 @@ const optionalAuthenticate = async (req, res, next) => {
     try {
       const decoded = verifyAccessToken(token);
       const userId = decoded.userId || decoded.id;
-      const user = await User.findById(userId);
+      const { user } = await loadAuthorizedUser(userId);
       if (user && user.isActive) {
         req.user = user;
       } else {

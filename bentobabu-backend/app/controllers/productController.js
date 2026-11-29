@@ -5,8 +5,9 @@ const { sanitizeProductDescription } = require('../utils/sanitizeHtml');
 const {
   redisGet,
   redisSet,
+  redisSetMany,
   redisDelPattern,
-  getProductCacheVersion,
+  getVersionedProductListCache,
 } = require('../config/redis');
 const { deleteAsset } = require('../config/cloudinary');
 const { deleteObject } = require('../config/r2');
@@ -146,11 +147,7 @@ const normalizePortionSize = (rawPortionSize) => {
 };
 
 class ProductController {
-  /**
-   * Builds a deterministic, sorted cache key from whitelisted product-list query parameters only.
-   * Tracking params (utm_*, fbclid, etc.) are ignored.
-   */
-  static buildProductListCacheKey(query = {}, version = '1') {
+  static buildProductListCacheSuffix(query = {}) {
     const normalized = {};
     for (const key of PRODUCT_LIST_CACHE_ALLOWLIST) {
       const val = query[key];
@@ -162,7 +159,16 @@ class ProductController {
       }
     }
     const serialized = JSON.stringify(normalized);
-    return `cache:products:list:v${version}:${Buffer.from(serialized).toString('base64')}`;
+    return Buffer.from(serialized).toString('base64');
+  }
+
+  /**
+   * Builds a deterministic, sorted cache key from whitelisted product-list query parameters only.
+   * Tracking params (utm_*, fbclid, etc.) are ignored.
+   */
+  static buildProductListCacheKey(query = {}, version = '1') {
+    const suffix = ProductController.buildProductListCacheSuffix(query);
+    return `cache:products:list:v${version}:${suffix}`;
   }
 
   /**
@@ -174,228 +180,229 @@ class ProductController {
       const skipCache = req.query.skipCache === 'true' || req.headers['x-skip-cache'] === 'true';
       const isPublicCacheable =
         !skipCache && req.query.includeInactive !== 'true' && req.query.allStatus !== 'true';
-      const cacheVersion = isPublicCacheable ? await getProductCacheVersion() : '1';
-      const cacheKey = ProductController.buildProductListCacheKey(req.query, cacheVersion);
-      const staleKey = `${cacheKey}:stale`;
+      const cacheSuffix = ProductController.buildProductListCacheSuffix(req.query);
+      let cacheKey = `cache:products:list:v1:${cacheSuffix}`;
 
       if (isPublicCacheable) {
-        const cached = await redisGet(cacheKey);
-        if (cached) {
-          return res.status(200).json(cached);
+        const versionedCache = await getVersionedProductListCache(cacheSuffix);
+        cacheKey = versionedCache.cacheKey;
+        if (versionedCache.data) {
+          return res.status(200).json(versionedCache.data);
         }
       }
+      const staleKey = `${cacheKey}:stale`;
 
       const executeQuery = async () => {
         const page = Math.max(1, parseInt(req.query.page, 10) || 1);
         const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
         const skip = (page - 1) * limit;
 
-      // Base query: Only active products are visible publicly, unless includeInactive is requested (e.g. admin)
-      const filter = {};
-      if (req.query.includeInactive !== 'true' && req.query.allStatus !== 'true') {
-        filter.isActive = true;
-      }
+        // Base query: Only active products are visible publicly, unless includeInactive is requested (e.g. admin)
+        const filter = {};
+        if (req.query.includeInactive !== 'true' && req.query.allStatus !== 'true') {
+          filter.isActive = true;
+        }
 
-      if (req.query.isSignatureItem === 'true') {
-        filter.isSignatureItem = true;
-      } else if (req.query.isSignatureItem === 'false') {
-        filter.isSignatureItem = false;
-      }
+        if (req.query.isSignatureItem === 'true') {
+          filter.isSignatureItem = true;
+        } else if (req.query.isSignatureItem === 'false') {
+          filter.isSignatureItem = false;
+        }
 
-      // Resolve business date and daily menu availability
-      const businessDate =
-        req.query.date && typeof req.query.date === 'string' && isValidDateString(req.query.date.trim())
-          ? req.query.date.trim()
-          : getKolkataDateString();
+        // Resolve business date and daily menu availability
+        const businessDate =
+          req.query.date && typeof req.query.date === 'string' && isValidDateString(req.query.date.trim())
+            ? req.query.date.trim()
+            : getKolkataDateString();
 
-      const dailyMenu = await DailyMenu.findOne({ date: businessDate, isPublished: true }).lean();
-      const dailyMap = new Map();
-      const dailyUnavailableIds = [];
+        const dailyMenu = await DailyMenu.findOne({ date: businessDate, isPublished: true }).lean();
+        const dailyMap = new Map();
+        const dailyUnavailableIds = [];
 
-      if (dailyMenu && Array.isArray(dailyMenu.items)) {
-        dailyMenu.items.forEach((it) => {
-          const prodId = it.product?._id ? it.product._id.toString() : it.product?.toString();
-          if (prodId && mongoose.Types.ObjectId.isValid(prodId)) {
-            dailyMap.set(prodId, Boolean(it.isAvailable));
-            if (it.isAvailable === false) {
-              dailyUnavailableIds.push(new mongoose.Types.ObjectId(prodId));
+        if (dailyMenu && Array.isArray(dailyMenu.items)) {
+          dailyMenu.items.forEach((it) => {
+            const prodId = it.product?._id ? it.product._id.toString() : it.product?.toString();
+            if (prodId && mongoose.Types.ObjectId.isValid(prodId)) {
+              dailyMap.set(prodId, Boolean(it.isAvailable));
+              if (it.isAvailable === false) {
+                dailyUnavailableIds.push(new mongoose.Types.ObjectId(prodId));
+              }
             }
+          });
+        }
+
+        // Explicit availability filter if requested by caller
+        if (req.query.isAvailable === 'true') {
+          filter.isAvailable = true;
+          if (dailyUnavailableIds.length > 0) {
+            filter._id = { $nin: dailyUnavailableIds };
           }
-        });
-      }
-
-      // Explicit availability filter if requested by caller
-      if (req.query.isAvailable === 'true') {
-        filter.isAvailable = true;
-        if (dailyUnavailableIds.length > 0) {
-          filter._id = { $nin: dailyUnavailableIds };
-        }
-      } else if (req.query.isAvailable === 'false') {
-        if (dailyUnavailableIds.length > 0) {
-          filter.$or = [{ isAvailable: false }, { _id: { $in: dailyUnavailableIds } }];
-        } else {
-          filter.isAvailable = false;
-        }
-      }
-      // If req.query.isAvailable is not specified, all active products are returned so unavailable products
-      // remain visible with a clear "Currently Unavailable" badge in the customer menu.
-
-      // Keyword Search: Sanitize string to prevent ReDoS / NoSQL injection
-      if (req.query.search && typeof req.query.search === 'string') {
-        const sanitized = req.query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        if (sanitized) {
-          filter.$or = [
-            { name: { $regex: sanitized, $options: 'i' } },
-            { description: { $regex: sanitized, $options: 'i' } },
-          ];
-        }
-      }
-
-      // Category Filter: Supports either Category Slug or Category ObjectId (ignores "all" or empty)
-      const rawCatQuery = req.query.category || req.query.categoryId;
-      if (rawCatQuery && typeof rawCatQuery === 'string') {
-        const catParam = rawCatQuery.trim();
-        if (catParam && catParam.toLowerCase() !== 'all') {
-          let catId = null;
-          if (mongoose.Types.ObjectId.isValid(catParam)) {
-            catId = new mongoose.Types.ObjectId(catParam);
+        } else if (req.query.isAvailable === 'false') {
+          if (dailyUnavailableIds.length > 0) {
+            filter.$or = [{ isAvailable: false }, { _id: { $in: dailyUnavailableIds } }];
           } else {
-            const categoryDoc = await Category.findOne({ slug: catParam.toLowerCase() });
-            if (categoryDoc) {
-              catId = categoryDoc._id;
+            filter.isAvailable = false;
+          }
+        }
+        // If req.query.isAvailable is not specified, all active products are returned so unavailable products
+        // remain visible with a clear "Currently Unavailable" badge in the customer menu.
+
+        // Keyword Search: Sanitize string to prevent ReDoS / NoSQL injection
+        if (req.query.search && typeof req.query.search === 'string') {
+          const sanitized = req.query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          if (sanitized) {
+            filter.$or = [
+              { name: { $regex: sanitized, $options: 'i' } },
+              { description: { $regex: sanitized, $options: 'i' } },
+            ];
+          }
+        }
+
+        // Category Filter: Supports either Category Slug or Category ObjectId (ignores "all" or empty)
+        const rawCatQuery = req.query.category || req.query.categoryId;
+        if (rawCatQuery && typeof rawCatQuery === 'string') {
+          const catParam = rawCatQuery.trim();
+          if (catParam && catParam.toLowerCase() !== 'all') {
+            let catId = null;
+            if (mongoose.Types.ObjectId.isValid(catParam)) {
+              catId = new mongoose.Types.ObjectId(catParam);
             } else {
-              // Non-existent category slug produces empty results safely
-              catId = new mongoose.Types.ObjectId();
+              const categoryDoc = await Category.findOne({ slug: catParam.toLowerCase() });
+              if (categoryDoc) {
+                catId = categoryDoc._id;
+              } else {
+                // Non-existent category slug produces empty results safely
+                catId = new mongoose.Types.ObjectId();
+              }
+            }
+
+            const catCondition = {
+              $or: [{ categories: catId }, { category: catId }],
+            };
+
+            if (filter.$or) {
+              filter.$and = [{ $or: filter.$or }, catCondition];
+              delete filter.$or;
+            } else if (filter.$and) {
+              filter.$and.push(catCondition);
+            } else {
+              filter.$or = catCondition.$or;
             }
           }
+        }
 
-          const catCondition = {
-            $or: [{ categories: catId }, { category: catId }],
+        // Dietary Tags / Dietary Filter: Supports comma-separated string, array, or multiple query params
+        const rawDietary = req.query.dietaryTags || req.query.dietary;
+        if (rawDietary) {
+          const inputTags = Array.isArray(rawDietary)
+            ? rawDietary
+            : String(rawDietary).split(',').map((t) => t.trim()).filter(Boolean);
+
+          const synonymsMap = {
+            VEG: ['VEG', 'VEGETARIAN', 'veg', 'vegetarian'],
+            VEGETARIAN: ['VEG', 'VEGETARIAN', 'veg', 'vegetarian'],
+            NON_VEG: ['NON_VEG', 'NON_VEGETARIAN', 'NON-VEG', 'non_veg', 'non-veg', 'non-vegetarian'],
+            'NON-VEG': ['NON_VEG', 'NON_VEGETARIAN', 'NON-VEG', 'non_veg', 'non-veg', 'non-vegetarian'],
+            NON_VEGETARIAN: ['NON_VEG', 'NON_VEGETARIAN', 'NON-VEG', 'non_veg', 'non-veg', 'non-vegetarian'],
+            VEGAN: ['VEGAN', 'vegan'],
+            EGG: ['EGG', 'CONTAINS_EGG', 'egg', 'contains_egg', 'contains-egg'],
+            CONTAINS_EGG: ['EGG', 'CONTAINS_EGG', 'egg', 'contains_egg', 'contains-egg'],
           };
 
-          if (filter.$or) {
-            filter.$and = [{ $or: filter.$or }, catCondition];
-            delete filter.$or;
-          } else if (filter.$and) {
-            filter.$and.push(catCondition);
-          } else {
-            filter.$or = catCondition.$or;
+          const targetTags = new Set();
+          for (const t of inputTags) {
+            const upper = t.toUpperCase().replace(/\s+/g, '_');
+            if (synonymsMap[upper]) {
+              synonymsMap[upper].forEach((s) => targetTags.add(s));
+            } else if (synonymsMap[t.toLowerCase()]) {
+              synonymsMap[t.toLowerCase()].forEach((s) => targetTags.add(s));
+            } else {
+              targetTags.add(t);
+              targetTags.add(t.toUpperCase());
+              targetTags.add(t.toLowerCase());
+            }
           }
-        }
-      }
 
-      // Dietary Tags / Dietary Filter: Supports comma-separated string, array, or multiple query params
-      const rawDietary = req.query.dietaryTags || req.query.dietary;
-      if (rawDietary) {
-        const inputTags = Array.isArray(rawDietary)
-          ? rawDietary
-          : String(rawDietary).split(',').map((t) => t.trim()).filter(Boolean);
-
-        const synonymsMap = {
-          VEG: ['VEG', 'VEGETARIAN', 'veg', 'vegetarian'],
-          VEGETARIAN: ['VEG', 'VEGETARIAN', 'veg', 'vegetarian'],
-          NON_VEG: ['NON_VEG', 'NON_VEGETARIAN', 'NON-VEG', 'non_veg', 'non-veg', 'non-vegetarian'],
-          'NON-VEG': ['NON_VEG', 'NON_VEGETARIAN', 'NON-VEG', 'non_veg', 'non-veg', 'non-vegetarian'],
-          NON_VEGETARIAN: ['NON_VEG', 'NON_VEGETARIAN', 'NON-VEG', 'non_veg', 'non-veg', 'non-vegetarian'],
-          VEGAN: ['VEGAN', 'vegan'],
-          EGG: ['EGG', 'CONTAINS_EGG', 'egg', 'contains_egg', 'contains-egg'],
-          CONTAINS_EGG: ['EGG', 'CONTAINS_EGG', 'egg', 'contains_egg', 'contains-egg'],
-        };
-
-        const targetTags = new Set();
-        for (const t of inputTags) {
-          const upper = t.toUpperCase().replace(/\s+/g, '_');
-          if (synonymsMap[upper]) {
-            synonymsMap[upper].forEach((s) => targetTags.add(s));
-          } else if (synonymsMap[t.toLowerCase()]) {
-            synonymsMap[t.toLowerCase()].forEach((s) => targetTags.add(s));
-          } else {
-            targetTags.add(t);
-            targetTags.add(t.toUpperCase());
-            targetTags.add(t.toLowerCase());
+          if (targetTags.size > 0) {
+            filter.dietaryTags = { $in: Array.from(targetTags) };
           }
         }
 
-        if (targetTags.size > 0) {
-          filter.dietaryTags = { $in: Array.from(targetTags) };
-        }
-      }
-
-      // Meal Types Filter: Supports comma-separated string or array
-      if (req.query.mealTypes) {
-        const meals = Array.isArray(req.query.mealTypes)
-          ? req.query.mealTypes
-          : req.query.mealTypes.split(',').map((m) => m.trim()).filter(Boolean);
-        if (meals.length > 0) {
-          filter.mealTypes = { $in: meals };
-        }
-      }
-
-      // Price Range Filter
-      if (req.query.minPrice !== undefined || req.query.maxPrice !== undefined) {
-        filter.price = {};
-        if (req.query.minPrice !== undefined) {
-          const min = Number(req.query.minPrice);
-          if (!isNaN(min) && min >= 0) {
-            filter.price.$gte = min;
+        // Meal Types Filter: Supports comma-separated string or array
+        if (req.query.mealTypes) {
+          const meals = Array.isArray(req.query.mealTypes)
+            ? req.query.mealTypes
+            : req.query.mealTypes.split(',').map((m) => m.trim()).filter(Boolean);
+          if (meals.length > 0) {
+            filter.mealTypes = { $in: meals };
           }
         }
-        if (req.query.maxPrice !== undefined) {
-          const max = Number(req.query.maxPrice);
-          if (!isNaN(max) && max >= 0) {
-            filter.price.$lte = max;
+
+        // Price Range Filter
+        if (req.query.minPrice !== undefined || req.query.maxPrice !== undefined) {
+          filter.price = {};
+          if (req.query.minPrice !== undefined) {
+            const min = Number(req.query.minPrice);
+            if (!isNaN(min) && min >= 0) {
+              filter.price.$gte = min;
+            }
+          }
+          if (req.query.maxPrice !== undefined) {
+            const max = Number(req.query.maxPrice);
+            if (!isNaN(max) && max >= 0) {
+              filter.price.$lte = max;
+            }
+          }
+          if (Object.keys(filter.price).length === 0) {
+            delete filter.price;
           }
         }
-        if (Object.keys(filter.price).length === 0) {
-          delete filter.price;
+
+        // Sorting Options
+        let sort = { createdAt: -1 };
+        const sortBy = req.query.sortBy;
+        if (sortBy === 'price_low_to_high' || sortBy === 'price_asc') {
+          sort = { price: 1 };
+        } else if (sortBy === 'price_high_to_low' || sortBy === 'price_desc') {
+          sort = { price: -1 };
+        } else if (sortBy === 'name') {
+          sort = { name: 1 };
+        } else if (sortBy === 'newest') {
+          sort = { createdAt: -1 };
+        } else if (sortBy === 'popularity' || sortBy === 'rating_desc') {
+          sort = { isFeatured: -1, isBestseller: -1, createdAt: -1 };
         }
-      }
 
-      // Sorting Options
-      let sort = { createdAt: -1 };
-      const sortBy = req.query.sortBy;
-      if (sortBy === 'price_low_to_high' || sortBy === 'price_asc') {
-        sort = { price: 1 };
-      } else if (sortBy === 'price_high_to_low' || sortBy === 'price_desc') {
-        sort = { price: -1 };
-      } else if (sortBy === 'name') {
-        sort = { name: 1 };
-      } else if (sortBy === 'newest') {
-        sort = { createdAt: -1 };
-      } else if (sortBy === 'popularity' || sortBy === 'rating_desc') {
-        sort = { isFeatured: -1, isBestseller: -1, createdAt: -1 };
-      }
+        const [rawProducts, total] = await Promise.all([
+          Product.find(filter)
+            .sort(sort)
+            .skip(skip)
+            .limit(limit)
+            .populate('category', 'name slug')
+            .populate('categories', 'name slug')
+            .lean(),
+          Product.countDocuments(filter),
+        ]);
 
-      const [rawProducts, total] = await Promise.all([
-        Product.find(filter)
-          .sort(sort)
-          .skip(skip)
-          .limit(limit)
-          .populate('category', 'name slug')
-          .populate('categories', 'name slug')
-          .lean(),
-        Product.countDocuments(filter),
-      ]);
+        const products = rawProducts.map((p) => {
+          const pIdStr = p._id ? p._id.toString() : '';
+          const isAvailableToday =
+            Boolean(p.isAvailable) &&
+            (!dailyMap.has(pIdStr) || dailyMap.get(pIdStr) === true);
 
-      const products = rawProducts.map((p) => {
-        const pIdStr = p._id ? p._id.toString() : '';
-        const isAvailableToday =
-          Boolean(p.isAvailable) &&
-          (!dailyMap.has(pIdStr) || dailyMap.get(pIdStr) === true);
+          const populatedCategories = Array.isArray(p.categories) && p.categories.length > 0
+            ? p.categories
+            : p.category ? [p.category] : [];
+          const primaryCategory = p.category || (populatedCategories.length > 0 ? populatedCategories[0] : null);
 
-        const populatedCategories = Array.isArray(p.categories) && p.categories.length > 0
-          ? p.categories
-          : p.category ? [p.category] : [];
-        const primaryCategory = p.category || (populatedCategories.length > 0 ? populatedCategories[0] : null);
-
-        return {
-          ...p,
-          category: primaryCategory,
-          categories: populatedCategories,
-          isAvailable: isAvailableToday,
-          isSignatureItem: Boolean(p.isSignatureItem),
-        };
-      });
+          return {
+            ...p,
+            category: primaryCategory,
+            categories: populatedCategories,
+            isAvailable: isAvailableToday,
+            isSignatureItem: Boolean(p.isSignatureItem),
+          };
+        });
 
         const responsePayload = {
           success: true,
@@ -409,8 +416,10 @@ class ProductController {
         };
 
         if (isPublicCacheable) {
-          await redisSet(cacheKey, responsePayload, 600); // 10 minutes TTL
-          await redisSet(staleKey, responsePayload, 3600); // 1 hour stale fallback
+          await redisSetMany([
+            { key: cacheKey, value: responsePayload, ttlSeconds: 600 }, // 10 minutes TTL
+            { key: staleKey, value: responsePayload, ttlSeconds: 3600 }, // 1 hour stale fallback
+          ]);
         }
 
         return responsePayload;
@@ -650,8 +659,8 @@ class ProductController {
       const rawCategories = Array.isArray(req.body.categories) && req.body.categories.length > 0
         ? req.body.categories
         : Array.isArray(req.body.categoryIds) && req.body.categoryIds.length > 0
-        ? req.body.categoryIds
-        : category ? [category] : [];
+          ? req.body.categoryIds
+          : category ? [category] : [];
 
       if (rawCategories.length === 0) {
         return res.status(400).json({
@@ -743,8 +752,8 @@ class ProductController {
       const rawDietaryInput = dietaryTags !== undefined
         ? dietaryTags
         : req.body.dietary !== undefined
-        ? (Array.isArray(req.body.dietary) ? req.body.dietary : [req.body.dietary])
-        : [];
+          ? (Array.isArray(req.body.dietary) ? req.body.dietary : [req.body.dietary])
+          : [];
       const resolvedDietaryTags = normalizeDietaryTags(rawDietaryInput);
 
       let normalizedPortionSize = '';
@@ -887,10 +896,10 @@ class ProductController {
       const rawCategoriesToUpdate = req.body.categories !== undefined
         ? req.body.categories
         : req.body.categoryIds !== undefined
-        ? req.body.categoryIds
-        : req.body.category !== undefined
-        ? (Array.isArray(req.body.category) ? req.body.category : [req.body.category])
-        : undefined;
+          ? req.body.categoryIds
+          : req.body.category !== undefined
+            ? (Array.isArray(req.body.category) ? req.body.category : [req.body.category])
+            : undefined;
 
       if (rawCategoriesToUpdate !== undefined) {
         if (!Array.isArray(rawCategoriesToUpdate) || rawCategoriesToUpdate.length === 0) {
@@ -1033,8 +1042,8 @@ class ProductController {
       const rawDietaryToUpdate = dietaryTags !== undefined
         ? dietaryTags
         : req.body.dietary !== undefined
-        ? (Array.isArray(req.body.dietary) ? req.body.dietary : [req.body.dietary])
-        : undefined;
+          ? (Array.isArray(req.body.dietary) ? req.body.dietary : [req.body.dietary])
+          : undefined;
       if (rawDietaryToUpdate !== undefined) product.dietaryTags = normalizeDietaryTags(rawDietaryToUpdate);
       if (mealTypes !== undefined && Array.isArray(mealTypes)) product.mealTypes = mealTypes;
       if (nutrition !== undefined && typeof nutrition === 'object') product.nutrition = nutrition;

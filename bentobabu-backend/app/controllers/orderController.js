@@ -53,11 +53,22 @@ class OrderController {
     try {
       const { addressId, deliverySlotId, couponCode } = req.body;
 
-      // Check system maintenance and order acceptance settings
-      const [maintSetting, acceptSetting] = await Promise.all([
-        SystemSetting.findOne({ key: 'MAINTENANCE_MODE' }).lean(),
-        SystemSetting.findOne({ key: 'ORDER_ACCEPTANCE_ENABLED' }).lean(),
-      ]);
+      // Check system maintenance, order acceptance, minimum order, and delivery charge settings in one batch
+      const settingsList = await SystemSetting.find({
+        key: {
+          $in: [
+            'MAINTENANCE_MODE',
+            'ORDER_ACCEPTANCE_ENABLED',
+            'MINIMUM_ORDER_VALUE',
+            'MINIMUM_ORDER_AMOUNT',
+            'DELIVERY_CHARGE_ENABLED',
+            'DELIVERY_CHARGE_AMOUNT',
+          ],
+        },
+      }).lean();
+      const settingsMap = new Map(settingsList.map((s) => [s.key, s]));
+      const maintSetting = settingsMap.get('MAINTENANCE_MODE');
+      const acceptSetting = settingsMap.get('ORDER_ACCEPTANCE_ENABLED');
 
       if (maintSetting && maintSetting.value === true) {
         return res.status(503).json({
@@ -74,7 +85,7 @@ class OrderController {
         });
       }
 
-      // 1. Validate Address
+      // 1. Validate Address & fetch independent customer-scoped checkout reads concurrently
       if (!addressId || !mongoose.Types.ObjectId.isValid(addressId)) {
         return res.status(400).json({
           success: false,
@@ -82,7 +93,17 @@ class OrderController {
         });
       }
 
-      const address = await Address.findOne({ _id: addressId, user: req.user.id });
+      const hasSlotId = Boolean(deliverySlotId);
+      const isSlotIdValidFormat = hasSlotId && mongoose.Types.ObjectId.isValid(deliverySlotId);
+
+      const [address, cart, slot] = await Promise.all([
+        Address.findOne({ _id: addressId, user: req.user.id }),
+        Cart.findOne({ user: req.user.id }),
+        isSlotIdValidFormat
+          ? DeliverySlot.findOne({ _id: deliverySlotId, isActive: true })
+          : Promise.resolve(null),
+      ]);
+
       if (!address) {
         return res.status(404).json({
           success: false,
@@ -90,13 +111,16 @@ class OrderController {
         });
       }
 
-      // 2. Validate Delivery Zone
+      // 2. Validate Delivery Zone and Delivery Slot booking window concurrently
       const cleanPin = normalizePincode(address.pincode) || address.pincode;
-      const zone = await DeliveryZone.findOne({
-        pincodes: cleanPin,
-        isActive: true,
-        isDeleted: { $ne: true },
-      });
+      const [zone, slotValidation] = await Promise.all([
+        DeliveryZone.findOne({
+          pincodes: cleanPin,
+          isActive: true,
+          isDeleted: { $ne: true },
+        }),
+        slot ? DeliverySlotService.validateSlotForBooking(slot) : Promise.resolve(null),
+      ]);
 
       if (!zone) {
         return res.status(400).json({
@@ -112,16 +136,14 @@ class OrderController {
       }
 
       // 3. Validate Delivery Slot (if provided)
-      let slot = null;
-      if (deliverySlotId) {
-        if (!mongoose.Types.ObjectId.isValid(deliverySlotId)) {
+      if (hasSlotId) {
+        if (!isSlotIdValidFormat) {
           return res.status(400).json({
             success: false,
             message: 'Invalid delivery slot ID format',
           });
         }
 
-        slot = await DeliverySlot.findOne({ _id: deliverySlotId, isActive: true });
         if (!slot) {
           return res.status(400).json({
             success: false,
@@ -129,7 +151,6 @@ class OrderController {
           });
         }
 
-        const slotValidation = await DeliverySlotService.validateSlotForBooking(slot);
         if (!slotValidation.isValid) {
           return res.status(400).json({
             success: false,
@@ -138,8 +159,7 @@ class OrderController {
         }
       }
 
-      // 4. Fetch Customer Cart
-      const cart = await Cart.findOne({ user: req.user.id });
+      // 4. Validate Customer Cart
       if (!cart || !Array.isArray(cart.items) || cart.items.length === 0) {
         return res.status(400).json({
           success: false,
@@ -147,7 +167,7 @@ class OrderController {
         });
       }
 
-      // 5. Fetch Live Product Records & Validate Stock and Daily Menu Availability
+      // 5. Fetch Daily Menu, Live Product Records, and Daily Inventory concurrently
       const todayStr = getKolkataDateString();
       const serviceDate = slot ? OrderController.resolveSlotServiceDate(slot) : todayStr;
       if (!serviceDate) {
@@ -158,7 +178,16 @@ class OrderController {
       }
       const isTodayService = serviceDate === todayStr;
 
-      const dailyMenu = await DailyMenu.findOne({ date: serviceDate, isPublished: true }).lean();
+      const productIds = cart.items.map((i) => i.product);
+      const [dailyMenu, products, dailyInvMap] = await Promise.all([
+        DailyMenu.findOne({ date: serviceDate, isPublished: true }).lean(),
+        Product.find({
+          _id: { $in: productIds },
+          isActive: true,
+        }),
+        DailyInventoryService.getInventoryMapForDate(productIds, serviceDate),
+      ]);
+
       const dailyMap = new Map();
       if (dailyMenu && Array.isArray(dailyMenu.items)) {
         dailyMenu.items.forEach((it) => {
@@ -167,19 +196,8 @@ class OrderController {
         });
       }
 
-      const productIds = cart.items.map((i) => i.product);
-      const products = await Product.find({
-        _id: { $in: productIds },
-        isActive: true,
-      });
-
       const productMap = new Map();
       products.forEach((p) => productMap.set(p._id.toString(), p));
-
-      const dailyInvMap = await DailyInventoryService.getInventoryMapForDate(
-        productIds,
-        serviceDate
-      );
 
       let itemTotalPaise = 0;
       const itemSnapshots = [];
@@ -279,10 +297,9 @@ class OrderController {
         });
       }
 
-      // Check system-level admin configured minimum order value
-      const minOrderSetting = await SystemSetting.findOne({
-        key: { $in: ['MINIMUM_ORDER_VALUE', 'MINIMUM_ORDER_AMOUNT'] },
-      }).lean();
+      // Check system-level admin configured minimum order value (already fetched in batch)
+      const minOrderSetting =
+        settingsMap.get('MINIMUM_ORDER_VALUE') || settingsMap.get('MINIMUM_ORDER_AMOUNT') || null;
 
       let configuredMinOrder = 0;
       if (
@@ -321,11 +338,9 @@ class OrderController {
         }
       }
 
-      // 6. Admin-controlled Delivery Fee calculation
-      const [chargeEnabledSetting, chargeAmountSetting] = await Promise.all([
-        SystemSetting.findOne({ key: 'DELIVERY_CHARGE_ENABLED' }).lean(),
-        SystemSetting.findOne({ key: 'DELIVERY_CHARGE_AMOUNT' }).lean(),
-      ]);
+      // 6. Admin-controlled Delivery Fee calculation (already fetched in batch)
+      const chargeEnabledSetting = settingsMap.get('DELIVERY_CHARGE_ENABLED');
+      const chargeAmountSetting = settingsMap.get('DELIVERY_CHARGE_AMOUNT');
 
       let adminDeliveryCharge = 0;
       const isChargeEnabled = chargeEnabledSetting ? chargeEnabledSetting.value !== false : true;

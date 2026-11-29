@@ -1367,6 +1367,83 @@ class AdminDashboardController {
       next(error);
     }
   }
+
+  /**
+   * GET /api/v1/admin/dashboard/summary
+   * Consolidated Admin Dashboard endpoint combining all 9 dashboard sections
+   * into a single authenticated, Redis-cached, parallelized response.
+   */
+  static async getDashboardSummary(req, res, next) {
+    try {
+      const { startDate, endDate, period } = AdminDashboardController.parseDateRange(req.query);
+      const CACHE_KEY = `cache:admin:dashboard:summary:${period}:${startDate.getTime()}:${endDate.getTime()}`;
+
+      const cached = await redisGet(CACHE_KEY);
+      if (cached) {
+        return res.status(200).json(cached);
+      }
+
+      const invokeSection = (handler) =>
+        new Promise((resolve, reject) => {
+          const mockRes = {
+            statusCode: 200,
+            status(code) {
+              this.statusCode = code;
+              return this;
+            },
+            json(payload) {
+              resolve(payload?.data ?? null);
+              return this;
+            },
+          };
+          Promise.resolve(handler(req, mockRes, (err) => (err ? reject(err) : resolve(null)))).catch(
+            reject
+          );
+        });
+
+      const [
+        overview,
+        revenue,
+        orders,
+        products,
+        customers,
+        locations,
+        payments,
+        delivery,
+        peakHours,
+      ] = await Promise.all([
+        invokeSection(AdminDashboardController.getOverview),
+        invokeSection(AdminDashboardController.getRevenue),
+        invokeSection(AdminDashboardController.getOrders),
+        invokeSection(AdminDashboardController.getProducts),
+        invokeSection(AdminDashboardController.getCustomers),
+        invokeSection(AdminDashboardController.getLocations),
+        invokeSection(AdminDashboardController.getPayments),
+        invokeSection(AdminDashboardController.getDelivery),
+        invokeSection(AdminDashboardController.getPeakHours),
+      ]);
+
+      const responsePayload = {
+        success: true,
+        data: {
+          overview,
+          revenue,
+          orders,
+          products,
+          customers,
+          locations,
+          payments,
+          delivery,
+          peakHours,
+        },
+      };
+
+      await redisSet(CACHE_KEY, responsePayload, 60);
+      return res.status(200).json(responsePayload);
+    } catch (error) {
+      next(error);
+    }
+  }
 }
 
 module.exports = AdminDashboardController;

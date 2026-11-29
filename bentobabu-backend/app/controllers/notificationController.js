@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const { Notification, User } = require('../models');
+const { invalidateAuthUserCache } = require('../services/authCacheService');
 
 /**
  * Class-based Controller for Customer Notifications & Preferences
@@ -310,6 +311,7 @@ class NotificationController {
       }
 
       await user.save();
+      await invalidateAuthUserCache(user._id);
 
       return res.status(200).json({
         success: true,

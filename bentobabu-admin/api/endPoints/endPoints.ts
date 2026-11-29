@@ -12,6 +12,7 @@ export const ADMIN_API_ENDPOINTS = {
     LOGOUT_ALL: "/auth/logout-all",
   },
   DASHBOARD: {
+    SUMMARY: "/admin/dashboard/summary",
     OVERVIEW: "/admin/dashboard/overview",
     REVENUE: "/admin/dashboard/revenue",
     ORDERS: "/admin/dashboard/orders",

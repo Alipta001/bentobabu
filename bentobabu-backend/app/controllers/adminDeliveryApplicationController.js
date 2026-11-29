@@ -1,6 +1,7 @@
 const { DeliveryApplication, User } = require('../models');
 const NotificationDispatcher = require('../utils/notificationDispatcher');
 const { generateSignedDocumentUrl } = require('../config/cloudinary');
+const { invalidateAuthUserCache } = require('../services/authCacheService');
 
 class AdminDeliveryApplicationController {
   /**
@@ -285,6 +286,7 @@ class AdminDeliveryApplicationController {
           isPhoneVerified: true,
         },
       });
+      await invalidateAuthUserCache(application.user);
 
       // Dispatch Notification
       try {
@@ -353,6 +355,7 @@ class AdminDeliveryApplicationController {
       await User.findByIdAndUpdate(application.user, {
         $set: { isActive: false },
       });
+      await invalidateAuthUserCache(application.user);
 
       // Dispatch Notification
       try {
@@ -479,6 +482,7 @@ class AdminDeliveryApplicationController {
       await User.findByIdAndUpdate(application.user, {
         $set: { isActive: false },
       });
+      await invalidateAuthUserCache(application.user);
 
       return res.status(200).json({
         success: true,

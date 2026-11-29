@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
@@ -32,7 +32,7 @@ import { useAuth } from "@/context/AuthContext";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { buildLoginUrl, buildRegisterUrl } from "@/lib/authRedirect";
 
-const emptySubscribe = () => () => {};
+const emptySubscribe = () => () => { };
 
 export function Header() {
   const brand = useBrandConfig();
@@ -43,10 +43,47 @@ export function Header() {
     () => true,
     () => false
   );
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [collectionsDropdownOpen, setCollectionsDropdownOpen] = useState(false);
-  const [prevPathname, setPrevPathname] = useState(pathname);
+  const [mobileMenuPathname, setMobileMenuPathname] = useState<string | null>(null);
+  const [accountMenuPathname, setAccountMenuPathname] = useState<string | null>(null);
+  const [collectionsDropdownPathname, setCollectionsDropdownPathname] = useState<string | null>(null);
+
+  const mobileMenuOpen = mobileMenuPathname === pathname;
+  const accountMenuOpen = accountMenuPathname === pathname;
+  const collectionsDropdownOpen = collectionsDropdownPathname === pathname;
+
+  const setMobileMenuOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      setMobileMenuPathname((prev) => {
+        const isOpen = prev === pathname;
+        const resolved = typeof next === "function" ? next(isOpen) : next;
+        return resolved ? pathname : null;
+      });
+    },
+    [pathname]
+  );
+
+  const setAccountMenuOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      setAccountMenuPathname((prev) => {
+        const isOpen = prev === pathname;
+        const resolved = typeof next === "function" ? next(isOpen) : next;
+        return resolved ? pathname : null;
+      });
+    },
+    [pathname]
+  );
+
+  const setCollectionsDropdownOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      setCollectionsDropdownPathname((prev) => {
+        const isOpen = prev === pathname;
+        const resolved = typeof next === "function" ? next(isOpen) : next;
+        return resolved ? pathname : null;
+      });
+    },
+    [pathname]
+  );
+
   const { user, status, logout } = useAuth();
 
   const accountMenuRef = useRef<HTMLDivElement>(null);
@@ -55,23 +92,30 @@ export function Header() {
   const loginHref = buildLoginUrl(pathname);
   const registerHref = buildRegisterUrl(pathname);
 
-  // Close menus on route change without triggering cascading effects
-  if (prevPathname !== pathname) {
-    setPrevPathname(pathname);
-    setAccountMenuOpen(false);
-    setMobileMenuOpen(false);
-    setCollectionsDropdownOpen(false);
-  }
+  // Clear stored menu pathnames for prior routes asynchronously so returning to a previous route stays closed
+  // without ever closing a menu belonging to the active route.
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setAccountMenuPathname((prev) => (prev === pathname ? prev : null));
+      setMobileMenuPathname((prev) => (prev === pathname ? prev : null));
+      setCollectionsDropdownPathname((prev) => (prev === pathname ? prev : null));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname]);
 
   // Click outside listener for dropdowns
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       const target = event.target as Node;
       if (accountMenuRef.current && !accountMenuRef.current.contains(target)) {
-        setAccountMenuOpen(false);
+        setAccountMenuPathname(null);
       }
       if (collectionsMenuRef.current && !collectionsMenuRef.current.contains(target)) {
-        setCollectionsDropdownOpen(false);
+        setCollectionsDropdownPathname(null);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
@@ -142,22 +186,20 @@ export function Header() {
           <nav className="hidden lg:flex items-center gap-1 xl:gap-2">
             <Link
               href="/"
-              className={`px-4 py-2 rounded-full text-xs font-semibold tracking-wide transition-all ${
-                pathname === "/"
-                  ? "bg-[#354B35] text-[#F7F3EA] shadow-xs"
-                  : "text-[#354B35] hover:bg-[#354B35]/8 hover:text-[#222922]"
-              }`}
+              className={`px-4 py-2 rounded-full text-xs font-semibold tracking-wide transition-all ${pathname === "/"
+                ? "bg-[#354B35] text-[#F7F3EA] shadow-xs"
+                : "text-[#354B35] hover:bg-[#354B35]/8 hover:text-[#222922]"
+                }`}
             >
               Home
             </Link>
 
             <Link
               href="/menu"
-              className={`px-4 py-2 rounded-full text-xs font-semibold tracking-wide transition-all flex items-center gap-1.5 ${
-                pathname === "/menu"
-                  ? "bg-[#354B35] text-[#F7F3EA] shadow-xs"
-                  : "text-[#354B35] hover:bg-[#354B35]/8 hover:text-[#222922]"
-              }`}
+              className={`px-4 py-2 rounded-full text-xs font-semibold tracking-wide transition-all flex items-center gap-1.5 ${pathname === "/menu"
+                ? "bg-[#354B35] text-[#F7F3EA] shadow-xs"
+                : "text-[#354B35] hover:bg-[#354B35]/8 hover:text-[#222922]"
+                }`}
             >
               <span>Explore Menu</span>
               <span className="w-1.5 h-1.5 rounded-full bg-[#B99A60]" />
@@ -165,11 +207,10 @@ export function Header() {
 
             <Link
               href="/videos"
-              className={`px-4 py-2 rounded-full text-xs font-semibold tracking-wide transition-all ${
-                pathname.startsWith("/videos")
-                  ? "bg-[#354B35] text-[#F7F3EA] shadow-xs"
-                  : "text-[#354B35] hover:bg-[#354B35]/8 hover:text-[#222922]"
-              }`}
+              className={`px-4 py-2 rounded-full text-xs font-semibold tracking-wide transition-all ${pathname.startsWith("/videos")
+                ? "bg-[#354B35] text-[#F7F3EA] shadow-xs"
+                : "text-[#354B35] hover:bg-[#354B35]/8 hover:text-[#222922]"
+                }`}
             >
               Videos
             </Link>
@@ -184,18 +225,16 @@ export function Header() {
               <button
                 type="button"
                 onClick={() => setCollectionsDropdownOpen((prev) => !prev)}
-                className={`px-4 py-2 rounded-full text-xs font-semibold tracking-wide transition-all flex items-center gap-1.5 cursor-pointer ${
-                  pathname.startsWith("/categories") || collectionsDropdownOpen
-                    ? "bg-[#354B35]/10 text-[#354B35]"
-                    : "text-[#354B35] hover:bg-[#354B35]/8 hover:text-[#222922]"
-                }`}
+                className={`px-4 py-2 rounded-full text-xs font-semibold tracking-wide transition-all flex items-center gap-1.5 cursor-pointer ${pathname.startsWith("/categories") || collectionsDropdownOpen
+                  ? "bg-[#354B35]/10 text-[#354B35]"
+                  : "text-[#354B35] hover:bg-[#354B35]/8 hover:text-[#222922]"
+                  }`}
                 aria-expanded={collectionsDropdownOpen}
               >
                 <span>Collections</span>
                 <ChevronDown
-                  className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                    collectionsDropdownOpen ? "rotate-180 text-[#8C713B]" : "text-[#8A9A86]"
-                  }`}
+                  className={`w-3.5 h-3.5 transition-transform duration-200 ${collectionsDropdownOpen ? "rotate-180 text-[#8C713B]" : "text-[#8A9A86]"
+                    }`}
                 />
               </button>
 
@@ -264,11 +303,10 @@ export function Header() {
 
             <Link
               href="/support"
-              className={`px-4 py-2 rounded-full text-xs font-semibold tracking-wide transition-all ${
-                pathname.startsWith("/support")
-                  ? "bg-[#354B35] text-[#F7F3EA] shadow-xs"
-                  : "text-[#354B35] hover:bg-[#354B35]/8 hover:text-[#222922]"
-              }`}
+              className={`px-4 py-2 rounded-full text-xs font-semibold tracking-wide transition-all ${pathname.startsWith("/support")
+                ? "bg-[#354B35] text-[#F7F3EA] shadow-xs"
+                : "text-[#354B35] hover:bg-[#354B35]/8 hover:text-[#222922]"
+                }`}
             >
               Support
             </Link>
@@ -320,9 +358,8 @@ export function Header() {
                     {user.name ? user.name.charAt(0).toUpperCase() : "U"}
                   </div>
                   <ChevronDown
-                    className={`w-3.5 h-3.5 text-[#8A9A86] transition-transform duration-200 ${
-                      accountMenuOpen ? "rotate-180 text-[#8C713B]" : ""
-                    }`}
+                    className={`w-3.5 h-3.5 text-[#8A9A86] transition-transform duration-200 ${accountMenuOpen ? "rotate-180 text-[#8C713B]" : ""
+                      }`}
                   />
                 </button>
 
@@ -418,11 +455,10 @@ export function Header() {
             <Link
               href="/"
               onClick={() => setMobileMenuOpen(false)}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
-                pathname === "/"
-                  ? "bg-[#354B35] text-[#F7F3EA]"
-                  : "text-[#354B35] hover:bg-[#354B35]/8"
-              }`}
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${pathname === "/"
+                ? "bg-[#354B35] text-[#F7F3EA]"
+                : "text-[#354B35] hover:bg-[#354B35]/8"
+                }`}
             >
               <Home className="w-4 h-4" />
               <span>Home</span>
@@ -430,11 +466,10 @@ export function Header() {
             <Link
               href="/menu"
               onClick={() => setMobileMenuOpen(false)}
-              className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
-                pathname === "/menu"
-                  ? "bg-[#354B35] text-[#F7F3EA]"
-                  : "text-[#354B35] hover:bg-[#354B35]/8"
-              }`}
+              className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${pathname === "/menu"
+                ? "bg-[#354B35] text-[#F7F3EA]"
+                : "text-[#354B35] hover:bg-[#354B35]/8"
+                }`}
             >
               <div className="flex items-center gap-3">
                 <UtensilsCrossed className="w-4 h-4" />
@@ -447,11 +482,10 @@ export function Header() {
             <Link
               href="/videos"
               onClick={() => setMobileMenuOpen(false)}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
-                pathname.startsWith("/videos")
-                  ? "bg-[#354B35] text-[#F7F3EA]"
-                  : "text-[#354B35] hover:bg-[#354B35]/8"
-              }`}
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${pathname.startsWith("/videos")
+                ? "bg-[#354B35] text-[#F7F3EA]"
+                : "text-[#354B35] hover:bg-[#354B35]/8"
+                }`}
             >
               <Video className="w-4 h-4" />
               <span>Video Library & Recipes</span>
@@ -475,11 +509,10 @@ export function Header() {
             <Link
               href="/support"
               onClick={() => setMobileMenuOpen(false)}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
-                pathname.startsWith("/support")
-                  ? "bg-[#354B35] text-[#F7F3EA]"
-                  : "text-[#354B35] hover:bg-[#354B35]/8"
-              }`}
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${pathname.startsWith("/support")
+                ? "bg-[#354B35] text-[#F7F3EA]"
+                : "text-[#354B35] hover:bg-[#354B35]/8"
+                }`}
             >
               <HelpCircle className="w-4 h-4" />
               <span>Customer Support</span>
