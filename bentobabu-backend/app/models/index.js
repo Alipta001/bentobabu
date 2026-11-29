@@ -15,6 +15,7 @@ const InventoryLog = require('./InventoryLog');
 const Notification = require('./Notification');
 const RefreshSession = require('./RefreshSession');
 const OtpChallenge = require('./OtpChallenge');
+const PasswordResetChallenge = require('./PasswordResetChallenge');
 const Media = require('./Media');
 const VideoContent = require('./VideoContent');
 const DeliveryApplication = require('./DeliveryApplication');
@@ -50,6 +51,7 @@ module.exports = {
   Notification,
   RefreshSession,
   OtpChallenge,
+  PasswordResetChallenge,
   Media,
   VideoContent,
   DeliveryApplication,

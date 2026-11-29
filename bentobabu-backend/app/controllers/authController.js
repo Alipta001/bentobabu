@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
-const { User, OtpChallenge, DeliveryApplication, RefreshSession } = require('../models');
+const { User, OtpChallenge, PasswordResetChallenge, DeliveryApplication, RefreshSession } = require('../models');
 const {
   AUTH_COOKIE_NAMES,
   getCookieNamesForRole,
@@ -18,9 +18,13 @@ const {
   recordFailedLogin,
   checkFailedLoginStatus,
   clearFailedLogin,
+  getRedisClient,
+  isRedisReady,
+  runWithTimeout,
+  REDIS_COMMAND_TIMEOUT_MS,
 } = require('../config/redis');
 const { validateEnv } = require('../config/env');
-const { sendSignupOtpEmail } = require('../utils/email');
+const { sendSignupOtpEmail, sendPasswordResetOtpEmail } = require('../utils/email');
 const { Msg91WidgetService } = require('../services/msg91WidgetService');
 const { GoogleAuthService } = require('../services/googleAuthService');
 const { invalidateAuthUserCache } = require('../services/authCacheService');
@@ -1711,6 +1715,501 @@ class AuthController {
       next(err);
     }
   }
+
+  /**
+   * POST /api/v1/auth/forgot-password
+   * Public: Initiates role-scoped password recovery via Zoho Mail 6-digit OTP
+   */
+  static async forgotPassword(req, res, next) {
+    try {
+      const cleanEmail = normalizeEmail(req.body?.email);
+      const accountType = typeof req.body?.accountType === 'string'
+        ? req.body.accountType.trim().toUpperCase()
+        : '';
+
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please provide a valid email address.',
+        });
+      }
+
+      if (accountType !== 'CUSTOMER' && accountType !== 'DELIVERY') {
+        return res.status(400).json({
+          success: false,
+          message: 'Account type must be CUSTOMER or DELIVERY.',
+        });
+      }
+
+      const activeEnv = validateEnv();
+      const cooldownSeconds = Math.max(15, parseInt(activeEnv.otpResendCooldownSeconds || '60', 10) || 60);
+      const otpExpirySeconds = 5 * 60;
+
+      // Per-email + role rate limit and resend cooldown via Redis (with DB fallback)
+      const cooldownKey = `pwreset:cooldown:${accountType}:${cleanEmail}`;
+      const reqCountKey = `pwreset:req:${accountType}:${cleanEmail}`;
+
+      if (isRedisReady()) {
+        try {
+          const client = getRedisClient();
+          const [cooldownTtl, reqCountStr] = await Promise.all([
+            runWithTimeout(client.ttl(cooldownKey), REDIS_COMMAND_TIMEOUT_MS, 'TTL pwreset cooldown'),
+            runWithTimeout(client.get(reqCountKey), REDIS_COMMAND_TIMEOUT_MS, 'GET pwreset reqCount'),
+          ]);
+          if (cooldownTtl > 0) {
+            return res.status(429).json({
+              success: false,
+              message: `Please wait ${cooldownTtl} seconds before requesting another verification code.`,
+              retryAfterSeconds: cooldownTtl,
+            });
+          }
+          if (parseInt(reqCountStr || '0', 10) >= 5) {
+            return res.status(429).json({
+              success: false,
+              message: 'Too many password reset requests. Please try again after 15 minutes.',
+            });
+          }
+        } catch (redisErr) {
+          console.warn('[PasswordReset] Redis rate-limit check warning:', redisErr.message);
+        }
+      }
+
+      const genericResponse = {
+        success: true,
+        message: 'If an eligible account exists for this email, a 6-digit verification code has been sent.',
+        data: {
+          expiresInSeconds: otpExpirySeconds,
+          resendCooldownSeconds: cooldownSeconds,
+        },
+      };
+
+      // DB-backed cooldown fallback even when Redis is offline.
+      // Return genericResponse (200) instead of 429 so account existence is never leaked when Redis is down.
+      const recentChallenge = await PasswordResetChallenge.findOne({
+        identifier: cleanEmail,
+        accountType,
+        otpConsumed: false,
+        resetTokenConsumed: false,
+      })
+        .sort({ createdAt: -1 })
+        .lean();
+
+      if (recentChallenge && recentChallenge.lastSentAt) {
+        const elapsedSec = Math.floor((Date.now() - new Date(recentChallenge.lastSentAt).getTime()) / 1000);
+        if (elapsedSec < cooldownSeconds) {
+          return res.status(200).json(genericResponse);
+        }
+      }
+
+      // Record per-email request count & cooldown in Redis regardless of account existence (anti-enumeration)
+      if (isRedisReady()) {
+        try {
+          const client = getRedisClient();
+          const count = await runWithTimeout(client.incr(reqCountKey), REDIS_COMMAND_TIMEOUT_MS, 'INCR pwreset reqCount');
+          if (count === 1) {
+            await runWithTimeout(client.expire(reqCountKey, 15 * 60), REDIS_COMMAND_TIMEOUT_MS, 'EXPIRE pwreset reqCount');
+          }
+          await runWithTimeout(
+            client.set(cooldownKey, '1', { EX: cooldownSeconds }),
+            REDIS_COMMAND_TIMEOUT_MS,
+            'SET pwreset cooldown'
+          );
+        } catch (redisErr) {
+          console.warn('[PasswordReset] Redis rate-limit update warning:', redisErr.message);
+        }
+      }
+
+      const user = await User.findOne({ email: cleanEmail }).select('_id name email role');
+
+      // Never allow ADMIN/KITCHEN recovery or cross-role recovery; return generic response to prevent enumeration
+      if (!user || user.role !== accountType) {
+        return res.status(200).json(genericResponse);
+      }
+
+      const otp = generateNumericOtp(6);
+      const otpSecret = activeEnv.otpSecret || activeEnv.jwtAccessSecret;
+      const otpHash = hashOtp(otp, otpSecret);
+      const now = new Date();
+      const otpExpiresAt = new Date(now.getTime() + otpExpirySeconds * 1000);
+      const expiresAt = new Date(now.getTime() + 15 * 60 * 1000);
+      const cooldownCutoff = new Date(now.getTime() - cooldownSeconds * 1000);
+
+      // Atomically claim either an expired-cooldown active challenge or create a new active challenge.
+      // Combined with the partial unique index on (identifier, accountType) for active challenges,
+      // simultaneous requests cannot bypass MongoDB cooldown or send duplicate OTP emails when Redis is offline.
+      let challenge = await PasswordResetChallenge.findOneAndUpdate(
+        {
+          identifier: cleanEmail,
+          accountType,
+          otpConsumed: false,
+          resetTokenConsumed: false,
+          lastSentAt: { $lte: cooldownCutoff },
+        },
+        {
+          $set: {
+            user: user._id,
+            otpHash,
+            otpExpiresAt,
+            attempts: 0,
+            lastSentAt: now,
+            expiresAt,
+          },
+        },
+        { new: true }
+      );
+
+      if (!challenge) {
+        const activeWithinCooldown = await PasswordResetChallenge.findOne({
+          identifier: cleanEmail,
+          accountType,
+          otpConsumed: false,
+          resetTokenConsumed: false,
+        })
+          .select('_id')
+          .lean();
+
+        if (activeWithinCooldown) {
+          return res.status(200).json(genericResponse);
+        }
+
+        try {
+          challenge = await PasswordResetChallenge.create({
+            user: user._id,
+            identifier: cleanEmail,
+            accountType,
+            otpHash,
+            otpExpiresAt,
+            lastSentAt: now,
+            expiresAt,
+          });
+        } catch (createErr) {
+          if (createErr && createErr.code === 11000) {
+            return res.status(200).json(genericResponse);
+          }
+          throw createErr;
+        }
+      }
+
+      const sendResult = await sendPasswordResetOtpEmail({
+        to: cleanEmail,
+        name: user.name,
+        otp,
+        expiryMinutes: 5,
+      });
+
+      if (!sendResult || !sendResult.success) {
+        await PasswordResetChallenge.deleteOne({ _id: challenge._id }).catch(() => {});
+        console.error(`[PasswordReset] Email delivery failed for ${maskEmail(cleanEmail)} (${accountType})`);
+        return res.status(200).json(genericResponse);
+      }
+
+      return res.status(200).json(genericResponse);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * POST /api/v1/auth/verify-reset-otp
+   * Public: Verifies 6-digit password reset OTP and issues a single-use short-lived reset token
+   */
+  static async verifyResetOtp(req, res, next) {
+    try {
+      const cleanEmail = normalizeEmail(req.body?.email);
+      const accountType = typeof req.body?.accountType === 'string'
+        ? req.body.accountType.trim().toUpperCase()
+        : '';
+      const otp = typeof req.body?.otp === 'string' ? req.body.otp.trim() : String(req.body?.otp || '').trim();
+
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please provide a valid email address.',
+        });
+      }
+
+      if (accountType !== 'CUSTOMER' && accountType !== 'DELIVERY') {
+        return res.status(400).json({
+          success: false,
+          message: 'Account type must be CUSTOMER or DELIVERY.',
+        });
+      }
+
+      if (!/^\d{6}$/.test(otp)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please enter a valid 6-digit verification code.',
+        });
+      }
+
+      const failKey = `pwreset:verify:fail:${accountType}:${cleanEmail}`;
+      if (isRedisReady()) {
+        try {
+          const client = getRedisClient();
+          const failCount = parseInt(
+            (await runWithTimeout(client.get(failKey), REDIS_COMMAND_TIMEOUT_MS, 'GET pwreset verify fail')) || '0',
+            10
+          );
+          if (failCount >= 5) {
+            return res.status(429).json({
+              success: false,
+              message: 'Too many incorrect verification attempts. Please request a new code after 15 minutes.',
+            });
+          }
+        } catch (redisErr) {
+          console.warn('[PasswordReset] Redis verify-fail check warning:', redisErr.message);
+        }
+      }
+
+      const recordFail = async () => {
+        if (!isRedisReady()) return;
+        try {
+          const client = getRedisClient();
+          const cnt = await runWithTimeout(client.incr(failKey), REDIS_COMMAND_TIMEOUT_MS, 'INCR pwreset verify fail');
+          if (cnt === 1) {
+            await runWithTimeout(client.expire(failKey, 15 * 60), REDIS_COMMAND_TIMEOUT_MS, 'EXPIRE pwreset verify fail');
+          }
+        } catch {
+          // safe fallback to MongoDB challenge attempts
+        }
+      };
+
+      const now = new Date();
+      // Atomically reserve an attempt slot before verifying the OTP hash to prevent concurrent brute-force races
+      const challenge = await PasswordResetChallenge.findOneAndUpdate(
+        {
+          identifier: cleanEmail,
+          accountType,
+          otpConsumed: false,
+          resetTokenConsumed: false,
+          otpExpiresAt: { $gt: now },
+          attempts: { $lt: 5 },
+        },
+        { $inc: { attempts: 1 } },
+        { new: true, sort: { createdAt: -1 } }
+      ).select('+otpHash');
+
+      if (!challenge) {
+        const latest = await PasswordResetChallenge.findOne({
+          identifier: cleanEmail,
+          accountType,
+          otpConsumed: false,
+          resetTokenConsumed: false,
+        })
+          .sort({ createdAt: -1 })
+          .lean();
+
+        if (latest && latest.attempts >= latest.maxAttempts) {
+          await recordFail();
+          return res.status(429).json({
+            success: false,
+            message: 'Maximum verification attempts exceeded. Please request a new code.',
+          });
+        }
+
+        if (latest && latest.otpExpiresAt <= now) {
+          await PasswordResetChallenge.updateOne(
+            { _id: latest._id, otpConsumed: false },
+            { $set: { otpConsumed: true, otpConsumedAt: now } }
+          );
+          await recordFail();
+          return res.status(400).json({
+            success: false,
+            message: 'Verification code has expired. Please request a new code.',
+          });
+        }
+
+        await recordFail();
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid or expired verification code.',
+        });
+      }
+
+      const activeEnv = validateEnv();
+      const otpSecret = activeEnv.otpSecret || activeEnv.jwtAccessSecret;
+      const isMatch = verifyOtpHash(otp, challenge.otpHash, otpSecret);
+
+      if (!isMatch) {
+        await recordFail();
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid verification code. Please check and try again.',
+        });
+      }
+
+      const resetToken = generateChallengeToken();
+      const resetTokenHash = hashChallengeToken(resetToken);
+      const resetTokenExpiresAt = new Date(now.getTime() + 10 * 60 * 1000);
+
+      const consumedOtp = await PasswordResetChallenge.findOneAndUpdate(
+        {
+          _id: challenge._id,
+          otpConsumed: false,
+          attempts: { $lte: challenge.maxAttempts },
+        },
+        {
+          $set: {
+            otpConsumed: true,
+            otpConsumedAt: now,
+            resetTokenHash,
+            resetTokenExpiresAt,
+            expiresAt: resetTokenExpiresAt,
+          },
+        },
+        { new: true }
+      );
+
+      if (!consumedOtp) {
+        return res.status(400).json({
+          success: false,
+          message: 'Verification code has already been used.',
+        });
+      }
+
+      if (isRedisReady()) {
+        try {
+          await runWithTimeout(getRedisClient().del(failKey), REDIS_COMMAND_TIMEOUT_MS, 'DEL pwreset verify fail');
+        } catch {
+          // ignore
+        }
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: 'Verification code confirmed. You may now create a new password.',
+        data: {
+          resetToken,
+          expiresInSeconds: 600,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * POST /api/v1/auth/reset-password
+   * Public: Atomically consumes resetToken, updates password, and revokes sessions/caches
+   */
+  static async resetPassword(req, res, next) {
+    try {
+      const cleanEmail = normalizeEmail(req.body?.email);
+      const accountType = typeof req.body?.accountType === 'string'
+        ? req.body.accountType.trim().toUpperCase()
+        : '';
+      const resetToken = typeof req.body?.resetToken === 'string' ? req.body.resetToken.trim() : '';
+      const newPassword = req.body?.newPassword;
+      const confirmPassword = req.body?.confirmPassword;
+
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please provide a valid email address.',
+        });
+      }
+
+      if (accountType !== 'CUSTOMER' && accountType !== 'DELIVERY') {
+        return res.status(400).json({
+          success: false,
+          message: 'Account type must be CUSTOMER or DELIVERY.',
+        });
+      }
+
+      if (!resetToken) {
+        return res.status(400).json({
+          success: false,
+          message: 'Reset authorization token is required.',
+        });
+      }
+
+      if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 8) {
+        return res.status(400).json({
+          success: false,
+          message: 'Password must be at least 8 characters long.',
+        });
+      }
+
+      if (newPassword.length > 128) {
+        return res.status(400).json({
+          success: false,
+          message: 'Password cannot exceed 128 characters.',
+        });
+      }
+
+      if (newPassword !== confirmPassword) {
+        return res.status(400).json({
+          success: false,
+          message: 'Passwords do not match.',
+        });
+      }
+
+      const resetTokenHash = hashChallengeToken(resetToken);
+      const now = new Date();
+
+      const consumedChallenge = await PasswordResetChallenge.findOneAndUpdate(
+        {
+          identifier: cleanEmail,
+          accountType,
+          otpConsumed: true,
+          resetTokenHash,
+          resetTokenConsumed: false,
+          resetTokenExpiresAt: { $gt: now },
+        },
+        {
+          $set: {
+            resetTokenConsumed: true,
+            resetTokenConsumedAt: now,
+          },
+        },
+        { new: true }
+      );
+
+      if (!consumedChallenge) {
+        return res.status(400).json({
+          success: false,
+          message: 'Reset session is invalid or has expired. Please start password recovery again.',
+        });
+      }
+
+      const user = await User.findOne({
+        _id: consumedChallenge.user,
+        email: cleanEmail,
+        role: accountType,
+      }).select('_id email phone role');
+
+      if (!user) {
+        return res.status(400).json({
+          success: false,
+          message: 'Unable to reset password for this account.',
+        });
+      }
+
+      const hashedPassword = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+      await User.updateOne(
+        { _id: user._id, role: accountType },
+        { $set: { password: hashedPassword } }
+      );
+
+      // Revoke all active refresh sessions, invalidate auth cache, and clear login lockouts
+      await Promise.all([
+        RefreshSession.updateMany(
+          { user: user._id, revokedAt: null },
+          { $set: { revokedAt: new Date() } }
+        ),
+        invalidateAuthUserCache(user._id),
+        clearFailedLogin(cleanEmail),
+        user.phone ? clearFailedLogin(user.phone) : Promise.resolve(),
+      ]);
+
+      return res.status(200).json({
+        success: true,
+        message: 'Password has been reset successfully. Please sign in with your new password.',
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
 }
 
 // Ensure both class methods and legacy property destructurings work seamlessly
@@ -1722,5 +2221,8 @@ AuthController.logoutAll = AuthController.logoutAll;
 AuthController.getMe = AuthController.getMe;
 AuthController.updateProfile = AuthController.updateProfile;
 AuthController.verifyMobileWidget = AuthController.verifyMobileWidget;
+AuthController.forgotPassword = AuthController.forgotPassword;
+AuthController.verifyResetOtp = AuthController.verifyResetOtp;
+AuthController.resetPassword = AuthController.resetPassword;
 
 module.exports = AuthController;

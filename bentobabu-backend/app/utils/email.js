@@ -589,6 +589,50 @@ const sendPasswordResetEmail = async ({ to, name, resetUrl, expiryMinutes = 30 }
   });
 };
 
+/**
+ * Sends a responsive, branded Password Reset OTP email via Zoho Mail / configured provider
+ */
+const sendPasswordResetOtpEmail = async ({ to, name, otp, expiryMinutes = 5 }) => {
+  const title = 'Password Reset Verification Code';
+  const preheader = `Your BentoBabu password reset verification code is ${otp}. Valid for ${expiryMinutes} minutes.`;
+  const customerName = name || 'Valued User';
+
+  const content = `
+    <p style="font-size: 15px; color: #374151; margin: 0 0 16px 0; line-height: 1.5;">
+      We received a request to reset the password for your <strong>BentoBabu</strong> account. Please enter the 6-digit verification code below to continue:
+    </p>
+    <div style="background-color: #F7F3EA; border: 2px dashed #354B35; border-radius: 8px; padding: 24px 16px; text-align: center; margin: 24px 0;">
+      <span style="font-size: 34px; font-weight: 700; letter-spacing: 10px; color: #166534; font-family: 'Courier New', Courier, monospace; display: inline-block;">${otp}</span>
+      <p style="margin: 10px 0 0 0; font-size: 13px; color: #4b5563; font-weight: 500;">
+        This code expires in <strong>${expiryMinutes} minutes</strong>
+      </p>
+    </div>
+    <div style="background-color: #fffbeb; border-left: 4px solid #f59e0b; padding: 12px 16px; margin: 20px 0; border-radius: 0 4px 4px 0;">
+      <p style="margin: 0; font-size: 13px; color: #92400e; font-weight: 600;">
+        ⚠️ Security Warning
+      </p>
+      <p style="margin: 4px 0 0 0; font-size: 12px; color: #b45309; line-height: 1.4;">
+        Never share this verification code with anyone. If you did not request a password reset, please ignore this email—your account remains secure.
+      </p>
+    </div>`;
+
+  const html = buildEmailLayout({
+    title,
+    preheader,
+    content,
+    customerName,
+  });
+
+  const text = `BentoBabu – Password Reset Verification Code\n\nHello ${customerName},\n\nWe received a request to reset your BentoBabu password.\nYour 6-digit verification code is: ${otp}\nThis code expires in ${expiryMinutes} minutes.\n\nSECURITY WARNING: Never share this code with anyone. If you did not request a password reset, you can safely ignore this email.\n\nBentoBabu`;
+
+  return sendEmail({
+    to,
+    subject: 'BentoBabu – Password Reset Verification Code',
+    html,
+    text,
+  });
+};
+
 module.exports = {
   setResendClient,
   setTransporter,
@@ -599,5 +643,6 @@ module.exports = {
   sendEmail,
   sendSignupOtpEmail,
   sendPasswordResetEmail,
+  sendPasswordResetOtpEmail,
   EmailService,
 };
