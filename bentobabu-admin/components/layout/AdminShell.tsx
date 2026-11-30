@@ -20,21 +20,23 @@ export function AdminShell({
 }: AdminShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const router = useRouter();
-  const { admin, status, isLoading } = useAdminAuth();
+  const { admin, status, isLoading, verificationError, retryVerification, logout } = useAdminAuth();
 
-  // Role & Authentication Guard: Only ADMIN and KITCHEN staff can access the admin shell
+  // Role & Authentication Guard: Only redirect on definitive unauthenticated/unauthorized state.
+  // Never redirect during "loading" or transient "verification_error".
   useEffect(() => {
-    if (!isLoading) {
-      if (status === "unauthenticated" || !admin) {
-        router.push("/login");
-      } else if (!["ADMIN", "KITCHEN"].includes(admin.role)) {
-        router.push("/login");
-      }
+    if (status === "unauthenticated") {
+      router.push("/login");
+    } else if (status === "authenticated" && (!admin || !["ADMIN", "KITCHEN"].includes(admin.role))) {
+      router.push("/login");
     }
-  }, [isLoading, status, admin, router]);
+  }, [status, admin, router]);
 
   // Activate real-time FCM foreground listener with audio chime and order cache invalidation
   useForegroundNotifications();
+
+  const isAuthorized =
+    status === "authenticated" && Boolean(admin && ["ADMIN", "KITCHEN"].includes(admin.role));
 
   return (
     <div className="min-h-screen flex bg-[#F9F7F1]">
@@ -51,7 +53,47 @@ export function AdminShell({
         />
 
         <main className="flex-1 p-4 sm:p-8 overflow-y-auto space-y-8">
-          {children}
+          {isLoading ? (
+            <div className="space-y-6 animate-pulse" aria-busy="true" aria-label="Verifying admin session">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {[0, 1, 2, 3].map((idx) => (
+                  <div key={idx} className="h-28 rounded-2xl bg-white/80 border border-[#E5DFC5]" />
+                ))}
+              </div>
+              <div className="h-72 rounded-2xl bg-white/80 border border-[#E5DFC5]" />
+            </div>
+          ) : status === "verification_error" ? (
+            <div className="max-w-lg mx-auto mt-12 bg-white rounded-3xl p-8 border border-[#E5DFC5] shadow-xs space-y-4 text-center">
+              <h2 className="font-serif text-lg font-bold text-[#1E2B1E]">
+                Session Verification Paused
+              </h2>
+              <p className="text-xs text-[#6B776A] leading-relaxed">
+                {verificationError ||
+                  "Unable to reach the authentication server due to a temporary issue."}
+              </p>
+              <div className="flex items-center justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => retryVerification()}
+                  className="px-5 py-2.5 rounded-xl bg-[#354B35] text-white text-xs font-semibold hover:bg-[#273827] transition-colors cursor-pointer"
+                >
+                  Retry Verification
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await logout();
+                    router.push("/login");
+                  }}
+                  className="px-4 py-2.5 rounded-xl border border-[#E5DFC5] text-xs font-semibold text-[#667266] hover:bg-[#F7F3EA] transition-colors cursor-pointer"
+                >
+                  Sign In Again
+                </button>
+              </div>
+            </div>
+          ) : isAuthorized ? (
+            children
+          ) : null}
         </main>
       </div>
     </div>

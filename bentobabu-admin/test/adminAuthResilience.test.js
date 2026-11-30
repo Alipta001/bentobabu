@@ -332,11 +332,48 @@ async function runTests() {
       assert.deepStrictEqual(redirectUrls, ["/login"]);
     });
 
-    await test("10. AdminAuthContext preserves authenticated admin on transient errors", async () => {
+    await test("10. AdminAuthContext preserves cached admin on transient retry exhaustion and supports retry", async () => {
       const ctxSrc = fs.readFileSync(path.join(ROOT, "context", "AdminAuthContext.tsx"), "utf8");
       assert.ok(ctxSrc.includes("onAuthFailure"), "AdminAuthContext must subscribe to onAuthFailure");
       assert.ok(ctxSrc.includes("adminRef.current"), "AdminAuthContext must preserve existing admin on transient error");
       assert.ok(ctxSrc.includes("transientRetryCountRef"), "AdminAuthContext must bound initial mount retries");
+      assert.ok(ctxSrc.includes('"verification_error"'), "Transient exhaustion must enter verification_error, not unauthenticated");
+      assert.ok(ctxSrc.includes("setAdmin(cachedAdmin)"), "Transient exhaustion must preserve cachedAdmin");
+      assert.ok(ctxSrc.includes("retryVerification"), "AdminAuthContext must expose retryVerification");
+    });
+
+    await test("11. AdminShell gates protected children while loading and during verification_error", async () => {
+      const shellSrc = fs.readFileSync(path.join(ROOT, "components", "layout", "AdminShell.tsx"), "utf8");
+      assert.ok(shellSrc.includes("isLoading ?"), "AdminShell must render loading skeleton while isLoading");
+      assert.ok(shellSrc.includes('status === "verification_error"'), "AdminShell must render recoverable retry panel on verification_error");
+      assert.ok(shellSrc.includes("isAuthorized ?"), "AdminShell must only mount protected children when isAuthorized");
+      assert.ok(shellSrc.includes('if (status === "unauthenticated")'), "AdminShell must redirect only on definitive unauthenticated state");
+    });
+
+    await test("12. Reload with expired access token + valid refresh token restores session via single refresh", async () => {
+      let meCalls = 0;
+      let refreshCalls = 0;
+      handler = async (config) => {
+        if (config.url === "/auth/me") {
+          meCalls++;
+          if (meCalls === 1) return { status: 401, message: "Access token expired" };
+          return {
+            status: 200,
+            data: { success: true, data: { user: { id: "1", name: "Admin", email: "a@b.com", role: "ADMIN" } } },
+          };
+        }
+        return { status: 200, data: { success: true } };
+      };
+      refreshHandler = async () => {
+        refreshCalls++;
+        return { status: 200, data: { success: true } };
+      };
+
+      const user = await adminAuthService.getMe();
+      assert.ok(user && user.role === "ADMIN");
+      assert.strictEqual(refreshCalls, 1);
+      assert.strictEqual(meCalls, 2);
+      assert.strictEqual(redirectUrls.length, 0);
     });
 
     console.log(`\n================================================================`);
