@@ -1,4 +1,9 @@
-import adminApiClient, { clearCsrfToken, bumpAuthGeneration } from "@/api/axios/axios";
+import adminApiClient, {
+  clearCsrfToken,
+  bumpAuthGeneration,
+  clearTransientAuthBackoff,
+  isDefinitiveAuthError,
+} from "@/api/axios/axios";
 import { ADMIN_API_ENDPOINTS } from "@/api/endPoints/endPoints";
 
 export interface AdminUser {
@@ -47,6 +52,7 @@ export const adminAuthService = {
     }
 
     bumpAuthGeneration();
+    clearTransientAuthBackoff();
 
     return { admin: userData };
   },
@@ -86,8 +92,13 @@ export const adminAuthService = {
         return user;
       }
       return null;
-    } catch {
-      return null;
+    } catch (err: any) {
+      if (isDefinitiveAuthError(err)) {
+        return null;
+      }
+      // Propagate transient errors (429, 5xx, network, timeout, lock timeout)
+      // so AdminAuthContext preserves the existing session instead of logging out.
+      throw err;
     }
   },
 

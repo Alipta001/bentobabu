@@ -62,13 +62,118 @@ export const clearCsrfToken = () => {
 
 export const adminApiClient = axios.create({
   baseURL: BASE_URL,
-  timeout: 15000,
+  timeout: 25000,
   headers: {
     "Content-Type": "application/json",
     Accept: "application/json",
   },
   withCredentials: true, // Supports HttpOnly cookie authentication
 });
+
+export interface ClassifiedAuthError extends Error {
+  status?: number;
+  code?: string;
+  response?: any;
+  isTransientAuthError?: boolean;
+  isDefinitiveAuthError?: boolean;
+}
+
+const TRANSIENT_STATUS_CODES = new Set([408, 425, 429, 500, 502, 503, 504]);
+
+/**
+ * Classifies whether an error from /auth/refresh or /auth/me is a definitive
+ * authentication/authorization failure vs a transient infrastructure/rate-limit/lock failure.
+ */
+export const isDefinitiveAuthError = (err: any): boolean => {
+  if (!err) return false;
+  if (err.isDefinitiveAuthError === true) return true;
+  if (err.isTransientAuthError === true) return false;
+
+  const status = err?.response?.status ?? err?.status;
+  if (status === 401 || status === 403) {
+    return true;
+  }
+  return false;
+};
+
+export const isTransientAuthError = (err: any): boolean => {
+  if (!err) return false;
+  if (err.isTransientAuthError === true) return true;
+  if (isDefinitiveAuthError(err)) return false;
+
+  const status = err?.response?.status ?? err?.status;
+  if (typeof status === "number" && TRANSIENT_STATUS_CODES.has(status)) {
+    return true;
+  }
+
+  const name = err?.name || "";
+  const code = err?.code || "";
+  if (
+    name === "AbortError" ||
+    name === "TimeoutError" ||
+    code === "ECONNABORTED" ||
+    code === "ERR_NETWORK" ||
+    code === "ETIMEDOUT" ||
+    !err?.response
+  ) {
+    return true;
+  }
+
+  return false;
+};
+
+const tagAuthError = (err: any, message?: string): ClassifiedAuthError => {
+  const status = err?.response?.status ?? err?.status;
+  const code = err?.code;
+  const isDefinitive = isDefinitiveAuthError(err);
+  const isTransient = !isDefinitive && isTransientAuthError(err);
+
+  const wrapped = (err instanceof Error ? err : new Error(message || "Request failed")) as ClassifiedAuthError;
+  if (message && wrapped.message !== message) {
+    wrapped.message = message;
+  }
+  if (status !== undefined) wrapped.status = status;
+  if (code !== undefined) wrapped.code = code;
+  if (err?.response !== undefined) wrapped.response = err.response;
+  wrapped.isDefinitiveAuthError = isDefinitive;
+  wrapped.isTransientAuthError = isTransient;
+  return wrapped;
+};
+
+// Backoff window for background polling after transient refresh/auth errors
+const TRANSIENT_BACKOFF_MS = 30000;
+let transientAuthBackoffUntil = 0;
+
+export const isTransientAuthPaused = (): boolean => Date.now() < transientAuthBackoffUntil;
+
+export const markTransientAuthBackoff = (durationMs: number = TRANSIENT_BACKOFF_MS): void => {
+  transientAuthBackoffUntil = Date.now() + durationMs;
+};
+
+export const clearTransientAuthBackoff = (): void => {
+  transientAuthBackoffUntil = 0;
+};
+
+// Global authentication failure listener for AdminAuthContext synchronization
+type AuthFailureListener = () => void;
+const authFailureListeners = new Set<AuthFailureListener>();
+
+export const onAuthFailure = (listener: AuthFailureListener) => {
+  authFailureListeners.add(listener);
+  return () => {
+    authFailureListeners.delete(listener);
+  };
+};
+
+const notifyAuthFailure = () => {
+  authFailureListeners.forEach((listener) => {
+    try {
+      listener();
+    } catch {
+      // Ignore listener errors
+    }
+  });
+};
 
 // Authentication generation counter to strictly prevent cross-session request replay
 let authGeneration = 1;
@@ -226,11 +331,13 @@ const executeCoordinatedRefresh = async (): Promise<void> => {
           {},
           {
             withCredentials: true,
+            timeout: 25000,
             headers,
           }
         );
         const newMarker = advanceSharedMarker();
         clearCsrfToken();
+        clearTransientAuthBackoff();
         broadcastRefreshSuccess(newMarker);
       } catch (err: any) {
         if (
@@ -245,13 +352,20 @@ const executeCoordinatedRefresh = async (): Promise<void> => {
             }
           }
           clearCsrfToken();
+          clearTransientAuthBackoff();
           return;
         }
 
-        if (err?.response?.status === 401) {
+        if (isDefinitiveAuthError(err)) {
+          clearTransientAuthBackoff();
           broadcastSessionExpired();
+          notifyAuthFailure();
+          throw tagAuthError(err, err?.response?.data?.message || "Admin session expired. Please sign in again.");
         }
-        throw err;
+
+        // Transient refresh failure (429, 5xx, network, timeout): do NOT broadcast logout
+        markTransientAuthBackoff();
+        throw tagAuthError(err, err?.response?.data?.message || "Temporary error refreshing admin session.");
       }
     };
 
@@ -266,10 +380,18 @@ const executeCoordinatedRefresh = async (): Promise<void> => {
             ? { signal: AbortSignal.timeout(8000) }
             : undefined;
 
-        if (lockOptions) {
-          await navigator.locks.request(LOCK_NAME, lockOptions, performActualRefresh);
-        } else {
-          await navigator.locks.request(LOCK_NAME, performActualRefresh);
+        try {
+          if (lockOptions) {
+            await navigator.locks.request(LOCK_NAME, lockOptions, performActualRefresh);
+          } else {
+            await navigator.locks.request(LOCK_NAME, performActualRefresh);
+          }
+        } catch (lockErr: any) {
+          if (!isDefinitiveAuthError(lockErr)) {
+            markTransientAuthBackoff();
+            throw tagAuthError(lockErr, "Temporary lock or network delay while refreshing session.");
+          }
+          throw lockErr;
         }
       } else {
         await performActualRefresh();
@@ -284,7 +406,10 @@ const executeCoordinatedRefresh = async (): Promise<void> => {
 
 // Response interceptor for unified error formatting, generation fencing, and coordinated refresh
 adminApiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    clearTransientAuthBackoff();
+    return response;
+  },
   async (error: AxiosError<{ message?: string }>) => {
     const originalRequest = error.config as InternalAxiosRequestConfig & {
       _retry?: boolean;
@@ -301,11 +426,15 @@ adminApiClient.interceptors.response.use(
 
       if (isAuthUrl) {
         clearCsrfToken();
-        if (typeof window !== "undefined") {
+        if (
+          (originalRequest.url?.includes("/auth/refresh") ||
+            originalRequest.url?.includes("/auth/logout")) &&
+          typeof window !== "undefined"
+        ) {
           localStorage.removeItem("bb_admin_user");
         }
         const msg = error.response?.data?.message || "Admin credentials invalid or session expired.";
-        return Promise.reject(new Error(msg));
+        return Promise.reject(tagAuthError(error, msg));
       }
 
       // BLOCKER SAFETY CHECK:
@@ -339,9 +468,10 @@ adminApiClient.interceptors.response.use(
 
         return adminApiClient(originalRequest);
       } catch (refreshErr: any) {
-        clearCsrfToken();
-        if (refreshErr?.response?.status === 401) {
+        if (isDefinitiveAuthError(refreshErr)) {
+          clearCsrfToken();
           broadcastSessionExpired();
+          notifyAuthFailure();
           if (typeof window !== "undefined") {
             localStorage.removeItem("bb_admin_user");
             const currentPath = window.location.pathname;
@@ -349,8 +479,17 @@ adminApiClient.interceptors.response.use(
               window.location.replace("/login");
             }
           }
+          return Promise.reject(
+            tagAuthError(refreshErr, refreshErr?.response?.data?.message || "Admin session expired. Please sign in again.")
+          );
         }
-        return Promise.reject(new Error("Admin session expired. Please sign in again."));
+
+        // Transient refresh failure (429, 5xx, network, timeout, Web Lock timeout):
+        // Preserve session state and allow safe recovery without redirecting to /login.
+        markTransientAuthBackoff();
+        return Promise.reject(
+          tagAuthError(refreshErr, refreshErr?.message || "Temporary connection issue while verifying admin session.")
+        );
       }
     }
 
@@ -364,7 +503,7 @@ adminApiClient.interceptors.response.use(
         ? "Admin session expired. Please sign in again."
         : error.message || "An unexpected network error occurred.");
 
-    return Promise.reject(new Error(errorMessage));
+    return Promise.reject(tagAuthError(error, errorMessage));
   }
 );
 

@@ -10,6 +10,7 @@ import React, {
   useMemo,
 } from "react";
 import { adminAuthService, AdminUser, LoginResponse } from "@/services/authService";
+import { onAuthFailure } from "@/api/axios/axios";
 import { useQueryClient } from "@tanstack/react-query";
 
 export type AdminAuthStatus = "loading" | "authenticated" | "unauthenticated";
@@ -31,24 +32,82 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
   const [admin, setAdmin] = useState<AdminUser | null>(null);
   const [status, setStatus] = useState<AdminAuthStatus>("loading");
   const isInitializingRef = useRef(false);
+  const adminRef = useRef<AdminUser | null>(null);
+  const transientRetryCountRef = useRef(0);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const queryClient = useQueryClient();
+
+  adminRef.current = admin;
 
   const refreshProfile = useCallback(async (): Promise<AdminUser | null> => {
     try {
       const user = await adminAuthService.getMe();
       if (user && (user.role === "ADMIN" || user.role === "KITCHEN")) {
+        transientRetryCountRef.current = 0;
         setAdmin(user);
         setStatus("authenticated");
         return user;
       }
-    } catch {
-      // Unauthenticated / expired session
-    }
 
-    setAdmin(null);
-    setStatus("unauthenticated");
-    return null;
+      // Definitive unauthenticated or unauthorized role
+      transientRetryCountRef.current = 0;
+      setAdmin(null);
+      setStatus("unauthenticated");
+      return null;
+    } catch {
+      // Transient failure (429, 5xx, network, timeout, Web Lock timeout):
+      // Preserve existing authenticated session if already logged in.
+      if (adminRef.current) {
+        setStatus("authenticated");
+        return adminRef.current;
+      }
+
+      // During initial mount, if a cached admin profile exists, keep loading and retry with bounded backoff
+      // rather than falsely declaring the user logged out.
+      const cachedAdmin = adminAuthService.getCurrentAdmin();
+      if (
+        cachedAdmin &&
+        (cachedAdmin.role === "ADMIN" || cachedAdmin.role === "KITCHEN") &&
+        transientRetryCountRef.current < 3
+      ) {
+        const attempt = transientRetryCountRef.current;
+        transientRetryCountRef.current += 1;
+        const delayMs = 2000 * Math.pow(2, attempt); // 2s, 4s, 8s
+        if (retryTimerRef.current) {
+          clearTimeout(retryTimerRef.current);
+        }
+        retryTimerRef.current = setTimeout(() => {
+          refreshProfile();
+        }, delayMs);
+        setStatus("loading");
+        return null;
+      }
+
+      setAdmin(null);
+      setStatus("unauthenticated");
+      return null;
+    }
   }, []);
+
+  // Listen for definitive background refresh failures from Axios interceptor
+  useEffect(() => {
+    const unsubscribe = onAuthFailure(() => {
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+      transientRetryCountRef.current = 0;
+      setAdmin(null);
+      setStatus("unauthenticated");
+      queryClient.clear();
+    });
+    return () => {
+      unsubscribe();
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current);
+      }
+    };
+  }, [queryClient]);
 
   // Asynchronous authentication verification on client mount only
   useEffect(() => {

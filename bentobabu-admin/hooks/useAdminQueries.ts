@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { isTransientAuthPaused } from "@/api/axios/axios";
 import { analyticsService, AnalyticsFilterParams } from "@/services/analyticsService";
 import { serviceExpansionService, ExpansionFilterParams } from "@/services/serviceExpansionService";
 import { orderService } from "@/services/orderService";
@@ -29,11 +30,23 @@ import { OrderStatus, Product, Category, Coupon, BusinessSettings, ProductVideo,
 // DASHBOARD & ANALYTICS
 // ==========================================
 
+export function createAuthAwareRefetchInterval(intervalMs: number) {
+  return (query: any) => {
+    if (isTransientAuthPaused()) {
+      return Math.max(intervalMs, 30000);
+    }
+    if (query?.state?.error) {
+      return (query.state.error as any)?.isTransientAuthError ? Math.max(intervalMs, 30000) : false;
+    }
+    return intervalMs;
+  };
+}
+
 export function useKPISummary() {
   return useQuery({
     queryKey: ["admin", "kpis"],
     queryFn: () => analyticsService.getKPISummary(),
-    refetchInterval: (query) => (query.state.error ? false : 15000),
+    refetchInterval: createAuthAwareRefetchInterval(15000),
   });
 }
 
@@ -50,7 +63,7 @@ export function useDashboardSummary(params?: AnalyticsFilterParams) {
     queryKey: ["admin", "dashboard", "summary", params],
     queryFn: () => analyticsService.getDashboardSummary(params),
     staleTime: 30 * 1000,
-    refetchInterval: 30000,
+    refetchInterval: createAuthAwareRefetchInterval(30000),
     refetchOnWindowFocus: false,
   });
 }
@@ -60,7 +73,7 @@ export function useDashboardOverview(params?: AnalyticsFilterParams) {
     queryKey: ["admin", "dashboard", "overview", params],
     queryFn: () => analyticsService.getOverview(params),
     staleTime: 30 * 1000,
-    refetchInterval: 30000,
+    refetchInterval: createAuthAwareRefetchInterval(30000),
   });
 }
 
@@ -152,7 +165,7 @@ export function useAdminOrders(params?: { status?: string; search?: string }) {
   return useQuery({
     queryKey: ["admin", "orders", params],
     queryFn: () => orderService.getAll(params),
-    refetchInterval: (query) => (query.state.error ? false : 12000),
+    refetchInterval: createAuthAwareRefetchInterval(12000),
   });
 }
 
@@ -168,7 +181,7 @@ export function useAdminOrdersWithSummary(params?: {
   return useQuery({
     queryKey: ["admin", "orders", "summary", params],
     queryFn: () => orderService.getAllWithSummary(params),
-    refetchInterval: (query) => (query.state.error ? false : 12000),
+    refetchInterval: createAuthAwareRefetchInterval(12000),
   });
 }
 
@@ -951,7 +964,7 @@ export function useAdminNotifications(params?: {
   return useQuery({
     queryKey: ["admin", "notifications", params],
     queryFn: () => notificationService.getNotifications(params),
-    refetchInterval: (query) => (query.state.error ? false : 15000),
+    refetchInterval: createAuthAwareRefetchInterval(15000),
   });
 }
 
@@ -959,7 +972,7 @@ export function useNotificationStats() {
   return useQuery({
     queryKey: ["admin", "notificationStats"],
     queryFn: () => notificationService.getStats(),
-    refetchInterval: (query) => (query.state.error ? false : 20000),
+    refetchInterval: createAuthAwareRefetchInterval(20000),
   });
 }
 
@@ -982,7 +995,7 @@ export function useMediaUsage() {
   return useQuery({
     queryKey: ["admin", "mediaUsage"],
     queryFn: () => mediaService.getUsage(),
-    refetchInterval: (query) => (query.state.error ? false : 30000),
+    refetchInterval: createAuthAwareRefetchInterval(30000),
   });
 }
 
@@ -1143,7 +1156,7 @@ export function useDeliveryOperationsOverview() {
   return useQuery({
     queryKey: ["admin", "deliveryOperations", "overview"],
     queryFn: () => deliveryOperationsService.getOverview(),
-    refetchInterval: (query) => (query.state.error ? false : 8000),
+    refetchInterval: createAuthAwareRefetchInterval(8000),
   });
 }
 
@@ -1151,7 +1164,7 @@ export function useMonitoredPartners(params?: GetPartnersParams) {
   return useQuery({
     queryKey: ["admin", "deliveryOperations", "partners", params],
     queryFn: () => deliveryOperationsService.getPartners(params),
-    refetchInterval: (query) => (query.state.error ? false : 8000),
+    refetchInterval: createAuthAwareRefetchInterval(8000),
   });
 }
 
@@ -1160,7 +1173,7 @@ export function useMonitoredPartnerDetail(id: string | null) {
     queryKey: ["admin", "deliveryOperations", "partnerDetail", id],
     queryFn: () => (id ? deliveryOperationsService.getPartnerDetail(id) : null),
     enabled: !!id,
-    refetchInterval: (query) => (query.state.error ? false : 10000),
+    refetchInterval: createAuthAwareRefetchInterval(10000),
   });
 }
 
@@ -1193,7 +1206,7 @@ export function useAdminCancellationRequests(params?: CancellationFilterParams) 
   return useQuery({
     queryKey: ["admin", "cancellationRequests", params],
     queryFn: () => cancellationService.getAll(params),
-    refetchInterval: (query) => (query.state.error ? false : 15000),
+    refetchInterval: createAuthAwareRefetchInterval(15000),
   });
 }
 
