@@ -17,6 +17,7 @@ import { ProductCard } from "@/components/product/ProductCard";
 import { CategoryCard } from "@/components/category/CategoryCard";
 import { VideoCard } from "@/components/video/VideoCard";
 import { FaqAccordion } from "@/components/home/FaqAccordion";
+import { ReviewCarousel, HomeReviewItem } from "@/components/home/ReviewCarousel";
 import { NewsletterForm } from "@/components/home/NewsletterForm";
 import { SignatureWelcomeOverlay } from "@/components/home/SignatureWelcomeOverlay";
 import { BrandConfig, brandConfig } from "@/config/brand";
@@ -31,10 +32,40 @@ export const metadata: Metadata = {
   },
 };
 
+// Temporary UI preview fallback used only when no approved product reviews are returned by the backend.
+// Authentic customer reviews should be approved/supplied via the existing Review API before production display.
+const TEMPORARY_PREVIEW_REVIEWS: HomeReviewItem[] = [
+  {
+    id: "preview-1",
+    title: "Fresh & Balanced Daily Meals",
+    comment:
+      "Prepared fresh in small batches with whole grains, seasonal vegetables, and zero preservatives.",
+    productName: "UI Preview — Replace with approved customer review",
+    isPreviewPlaceholder: true,
+  },
+  {
+    id: "preview-2",
+    title: "Consistent Portion & Nutrition",
+    comment:
+      "Thoughtfully portioned lunch and dinner bowls designed for everyday energy and clean eating.",
+    productName: "UI Preview — Replace with approved customer review",
+    isPreviewPlaceholder: true,
+  },
+  {
+    id: "preview-3",
+    title: "Carefully Packed & Delivered",
+    comment:
+      "Cooked on-demand in our Barrackpore kitchen and delivered in your chosen delivery window.",
+    productName: "UI Preview — Replace with approved customer review",
+    isPreviewPlaceholder: true,
+  },
+];
+
 async function getHomeData(): Promise<{
   categories: Category[];
   bestsellers: Product[];
   featuredVideos: VideoContent[];
+  reviews: HomeReviewItem[];
   brand: BrandConfig;
 }> {
   try {
@@ -89,12 +120,62 @@ async function getHomeData(): Promise<{
       brand = mergeBrandConfig(settingsRes.value.data);
     }
 
-    return { categories, bestsellers, featuredVideos, brand };
+    // Fetch real approved customer reviews from existing product review endpoint
+    let reviews: HomeReviewItem[] = [];
+    if (bestsellers.length > 0) {
+      const reviewResults = await Promise.allSettled(
+        bestsellers.slice(0, 4).map(async (product) => {
+          const res = await fetch(
+            `${apiUrl}/reviews/product/${encodeURIComponent(product.id)}?limit=3&sort=highest`,
+            { next: { revalidate: 60 } }
+          );
+          if (!res.ok) return [];
+          const json = await res.json();
+          const list = json?.data?.reviews;
+          if (!Array.isArray(list)) return [];
+          return list
+            .filter(
+              (r): r is {
+                id?: string;
+                _id?: string;
+                authorName?: string;
+                rating?: number;
+                title?: string;
+                comment: string;
+                isVerifiedPurchase?: boolean;
+              } => Boolean(r && typeof r === "object" && typeof (r as { comment?: unknown }).comment === "string" && (r as { comment: string }).comment.trim())
+            )
+            .map((r): HomeReviewItem => ({
+              id: String(r.id || r._id || ""),
+              authorName: typeof r.authorName === "string" ? r.authorName : undefined,
+              rating: typeof r.rating === "number" ? r.rating : undefined,
+              title: typeof r.title === "string" ? r.title : undefined,
+              comment: r.comment.trim(),
+              productName: product.name,
+              isVerifiedPurchase: Boolean(r.isVerifiedPurchase),
+            }));
+        })
+      );
+
+      for (const result of reviewResults) {
+        if (result.status === "fulfilled" && Array.isArray(result.value)) {
+          reviews.push(...result.value);
+        }
+      }
+    }
+
+    const isDevelopment = process.env.NODE_ENV === "development";
+    if (reviews.length === 0) {
+      reviews = isDevelopment ? TEMPORARY_PREVIEW_REVIEWS : [];
+    }
+
+    return { categories, bestsellers, featuredVideos, reviews, brand };
   } catch {
     return {
       categories: [],
       bestsellers: [],
       featuredVideos: [],
+      reviews: process.env.NODE_ENV === "development" ? TEMPORARY_PREVIEW_REVIEWS : [],
       brand: brandConfig,
     };
   }
@@ -128,7 +209,7 @@ const faqs = [
 ];
 
 export default async function HomePage() {
-  const { categories, bestsellers, featuredVideos, brand } = await getHomeData();
+  const { categories, bestsellers, featuredVideos, reviews, brand } = await getHomeData();
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F3EA]">
@@ -547,7 +628,28 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* 7. FAQ Section */}
+        {/* 7. Customer Reviews Carousel Section (immediately before FAQ) */}
+        {reviews.length > 0 && (
+          <section id="reviews" className="py-20 bg-[#FDFBF7] border-t border-[#E5DFC5]">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+              <div className="text-center space-y-3 mb-12">
+                <span className="text-xs uppercase font-bold tracking-widest text-[#755C2B]">
+                  Community Voices
+                </span>
+                <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#243324]">
+                  Loved by Mindful Eaters
+                </h2>
+                <p className="text-sm text-[#4A584A] max-w-xl mx-auto">
+                  Real feedback from customers enjoying fresh, preservative-free Bento Babu meals.
+                </p>
+              </div>
+
+              <ReviewCarousel reviews={reviews} />
+            </div>
+          </section>
+        )}
+
+        {/* 8. FAQ Section */}
         <section id="faq" className="py-20 bg-[#F7F3EA]">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="text-center space-y-3 mb-12">
