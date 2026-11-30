@@ -727,6 +727,14 @@ class AuthController {
             message: 'Too many failed login attempts. Account is temporarily locked for 15 minutes.',
           });
         }
+        const requestedContext = (req.headers?.['x-auth-context'] || '').toLowerCase();
+        if (requestedContext === 'customer') {
+          return res.status(401).json({
+            success: false,
+            code: 'USER_NOT_REGISTERED',
+            message: 'You are not registered yet. Please register first.',
+          });
+        }
         return res.status(401).json({
           success: false,
           message: 'Invalid credentials. Please check your email/phone and password.',
