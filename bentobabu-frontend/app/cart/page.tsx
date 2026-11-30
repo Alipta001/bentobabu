@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import {
   ShoppingBag,
   Trash2,
@@ -26,6 +27,8 @@ import { cartService } from "@/services/cartService";
 import { offerService, OfferEvaluationResult } from "@/services/offerService";
 import { useDeliveryConfig } from "@/hooks/useQueries";
 import { useOrderingStatus } from "@/context/OrderingStatusContext";
+import { useAuth } from "@/context/AuthContext";
+import { buildLoginUrl } from "@/lib/authRedirect";
 import { getOptimizedImageUrl, isCloudinaryUrl } from "@/utils/mediaUrl";
 import {
   mapProductToGa4Item,
@@ -36,10 +39,18 @@ import {
 import { useAnalyticsConsent } from "@/components/analytics/useAnalyticsConsent";
 
 export default function CartPage() {
+  const router = useRouter();
   const dispatch = useAppDispatch();
+  const { status, isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const { cartItems, appliedCoupon, setQuantity, removeItem, clear } = useCartSync();
   const { acceptingOrders } = useOrderingStatus();
   const { data: deliveryConfig } = useDeliveryConfig();
+
+  useEffect(() => {
+    if (!isAuthLoading && !isAuthenticated) {
+      router.replace(buildLoginUrl("/cart"));
+    }
+  }, [isAuthLoading, isAuthenticated, router]);
 
   const [couponInput, setCouponInput] = useState("");
   const [couponError, setCouponError] = useState("");
@@ -79,13 +90,13 @@ export default function CartPage() {
   const discount = offerEval
     ? offerEval.totalDiscount
     : appliedCoupon
-    ? appliedCoupon.discountType === "PERCENTAGE"
-      ? Math.min(
+      ? appliedCoupon.discountType === "PERCENTAGE"
+        ? Math.min(
           Math.round((subtotal * appliedCoupon.discountValue) / 100),
           appliedCoupon.maximumDiscount || Infinity
         )
-      : appliedCoupon.discountValue
-    : 0;
+        : appliedCoupon.discountValue
+      : 0;
 
   const tax = 0;
   const total = Math.max(0, subtotal - discount + tax);
@@ -93,7 +104,7 @@ export default function CartPage() {
   const consentGranted = useAnalyticsConsent();
   const viewedCartRef = useRef(false);
   useEffect(() => {
-    if (!consentGranted || viewedCartRef.current || cartItems.length === 0) return;
+    if (!consentGranted || !isAuthenticated || viewedCartRef.current || cartItems.length === 0) return;
     viewedCartRef.current = true;
     const gaItems = cartItems
       .map((it, index) =>
@@ -187,6 +198,20 @@ export default function CartPage() {
               <span>Explore Fresh Menu</span>
               <ArrowRight className="w-4 h-4 text-[#B99A60]" />
             </Link>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (isAuthLoading || !isAuthenticated || status !== "authenticated") {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#F7F3EA]">
+        <Header />
+        <main className="flex-1 flex items-center justify-center pt-28 pb-16 px-4">
+          <div className="text-xs text-[#6B776A] font-medium">
+            {isAuthLoading ? "Verifying your session..." : "Redirecting to sign in..."}
           </div>
         </main>
         <Footer />

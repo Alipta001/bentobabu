@@ -8,7 +8,17 @@ interface CartState {
   deliveryNotes: string;
 }
 
-const CART_STORAGE_KEY = "bb_cart_state_v1";
+export const CART_STORAGE_KEY = "bb_cart_state_v1";
+
+export const clearPersistedCartStorage = () => {
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.removeItem(CART_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  }
+};
 
 const loadInitialState = (): CartState => {
   if (typeof window !== "undefined") {

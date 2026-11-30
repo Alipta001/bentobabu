@@ -77,7 +77,7 @@ async function runTests() {
     assert.strictEqual(resUnregCust.data.code, 'USER_NOT_REGISTERED');
     assert.strictEqual(
       resUnregCust.data.message,
-      'You are not registered yet. Please register first.'
+      'You are not registered yet. Please create account first, then login.'
     );
     assert.strictEqual(Object.keys(resUnregCust.cookies).length, 0);
     assert.strictEqual(await User.countDocuments({ email: unregisteredEmail }), 0);

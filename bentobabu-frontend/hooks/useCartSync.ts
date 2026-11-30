@@ -11,6 +11,7 @@ import {
 } from "@/store/cartSlice";
 import { cartService } from "@/services/cartService";
 import { useUserProfile } from "./useQueries";
+import { useAuth } from "@/context/AuthContext";
 import { CartItem, Product } from "@/types";
 
 interface CartSyncCoordinatorState {
@@ -120,11 +121,13 @@ export function ensureInitialCartSync(
  */
 export function CartSyncOwner() {
   const dispatch = useAppDispatch();
-  const { data: user } = useUserProfile();
+  const { status, user: authUser } = useAuth();
+  const { data: profileUser } = useUserProfile();
   const cartItems = useAppSelector((state) => state.cart.items);
 
   useEffect(() => {
-    const userId = user?.id || (user as { _id?: string } | null)?._id || null;
+    const activeUser = status === "authenticated" ? (authUser || profileUser) : null;
+    const userId = activeUser?.id || (activeUser as { _id?: string } | null)?._id || null;
     ensureInitialCartSync(
       userId,
       () => cartItems,
@@ -132,9 +135,9 @@ export function CartSyncOwner() {
         dispatch(setCartItems(items));
       }
     );
-    // Intentionally keyed on user identity + dispatch; cartItems is read at sync trigger time
+    // Intentionally keyed on auth status, user identity, and dispatch; cartItems is read at sync trigger time
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, dispatch]);
+  }, [status, authUser, profileUser, dispatch]);
 
   return null;
 }

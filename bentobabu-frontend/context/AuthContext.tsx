@@ -11,6 +11,11 @@ import React, {
 } from "react";
 import apiClient, { onAuthFailure } from "@/api/axios/axios";
 import { API_ENDPOINTS } from "@/api/endPoints/endPoints";
+import { useAppDispatch } from "@/store/hooks";
+import { clearCart, clearPersistedCartStorage } from "@/store/cartSlice";
+import { resetCartSyncState } from "@/hooks/useCartSync";
+import { useQueryClient } from "@tanstack/react-query";
+import { QUERY_KEYS } from "@/hooks/useQueries";
 import { User } from "@/types";
 import {
   authService,
@@ -38,6 +43,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [user, setUser] = useState<User | null>(null);
   const isInitializingRef = useRef(false);
+  const dispatch = useAppDispatch();
+  const queryClient = useQueryClient();
+
+  const clearCartAndSessionCaches = useCallback(() => {
+    resetCartSyncState();
+    dispatch(clearCart());
+    clearPersistedCartStorage();
+    queryClient.cancelQueries({ queryKey: QUERY_KEYS.CART }).catch(() => {});
+    queryClient.removeQueries({ queryKey: QUERY_KEYS.CART });
+    queryClient.setQueryData(QUERY_KEYS.USER_PROFILE, null);
+  }, [dispatch, queryClient]);
 
   /**
    * Authoritative session verification:
@@ -75,11 +91,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Listen for definitive background refresh failures from Axios interceptor
   useEffect(() => {
     const unsubscribe = onAuthFailure(() => {
+      clearCartAndSessionCaches();
       setUser(null);
       setStatus("unauthenticated");
     });
     return unsubscribe;
-  }, []);
+  }, [clearCartAndSessionCaches]);
 
   useEffect(() => {
     if (!isInitializingRef.current) {
@@ -108,13 +125,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async (): Promise<void> => {
+    // Invalidate in-flight cart sync and clear local/persisted cart immediately
+    clearCartAndSessionCaches();
     try {
       await authService.logout();
     } finally {
+      clearCartAndSessionCaches();
       setUser(null);
       setStatus("unauthenticated");
     }
-  }, []);
+  }, [clearCartAndSessionCaches]);
 
   const value = useMemo<AuthContextType>(
     () => ({

@@ -1,5 +1,6 @@
 import apiClient, { clearCsrfToken, bumpAuthGeneration } from "@/api/axios/axios";
 import { API_ENDPOINTS } from "@/api/endPoints/endPoints";
+import { clearPersistedCartStorage } from "@/store/cartSlice";
 import { User } from "@/types";
 
 export interface LoginCredentials {
@@ -520,6 +521,7 @@ export const authService = {
   clearSession(): void {
     bumpAuthGeneration();
     clearCsrfToken();
+    clearPersistedCartStorage();
     if (typeof window !== "undefined") {
       localStorage.removeItem("bb_user");
     }
