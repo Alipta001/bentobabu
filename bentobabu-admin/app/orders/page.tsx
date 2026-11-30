@@ -74,6 +74,17 @@ function OrdersContent() {
   const [adminRejectionReason, setAdminRejectionReason] = useState<string>("");
   const [cancellationActionError, setCancellationActionError] = useState<string | null>(null);
 
+  const canAcknowledgePreparation = (order: {
+    status?: string;
+    preparationReminder?: { status?: string } | null;
+  }) => {
+    if (order.status === "cancelled" || order.status === "delivered") {
+      return false;
+    }
+    const reminderStatus = order.preparationReminder?.status;
+    return reminderStatus === "DUE" || reminderStatus === "LATE_PREP";
+  };
+
   // Safe image error handler preventing infinite reload loops
   const handleImageError = (e: React.SyntheticEvent<HTMLImageElement, Event>) => {
     const target = e.currentTarget;
@@ -596,7 +607,7 @@ function OrdersContent() {
                             </span>
                           </td>
                           <td className="py-4 px-6 text-right" onClick={(e) => e.stopPropagation()}>
-                            {(order.preparationReminder?.status === "DUE" || order.preparationReminder?.status === "LATE_PREP") && (
+                            {canAcknowledgePreparation(order) && (
                               <button
                                 onClick={() => acknowledgeMutation.mutate(order._backendId || order.id)}
                                 disabled={acknowledgeMutation.isPending}
@@ -746,7 +757,7 @@ function OrdersContent() {
                       className="py-4 px-6 text-right"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      {(order.preparationReminder?.status === "DUE" || order.preparationReminder?.status === "LATE_PREP") && (
+                      {canAcknowledgePreparation(order) && (
                         <button
                           onClick={() => acknowledgeMutation.mutate(order._backendId || order.id)}
                           disabled={acknowledgeMutation.isPending}
@@ -1174,9 +1185,7 @@ function OrdersContent() {
                     </div>
                   )}
 
-                {selectedOrder.status !== "cancelled" &&
-                  selectedOrder.status !== "delivered" &&
-                  selectedOrder.preparationReminder?.status !== "ACKNOWLEDGED" && (
+                {canAcknowledgePreparation(selectedOrder) && (
                     <button
                       type="button"
                       disabled={acknowledgeMutation.isPending}
