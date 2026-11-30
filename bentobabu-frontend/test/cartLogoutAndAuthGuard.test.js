@@ -199,6 +199,22 @@ async function runTests() {
     assert.ok(authContextSrc.includes("clearCartAndSessionCaches"), "AuthContext must clear cart and caches on logout/auth failure");
     console.log("✅ [PASS] 5. Unauthenticated /cart access redirects to /login?returnTo=%2Fcart and hides cart contents");
 
+    // 6. Navbar cart button shows Login Required popup for guests and navigates directly for authenticated users
+    const headerSrc = fs.readFileSync(path.join(ROOT, "components", "layout", "Header.tsx"), "utf8");
+    assert.ok(headerSrc.includes("showCartLoginModal"), "Header must manage showCartLoginModal state");
+    assert.ok(headerSrc.includes('if (status !== "authenticated" || !user)'), "Header cart click must gate on authenticated user");
+    assert.ok(headerSrc.includes("e.preventDefault()"), "Header cart click must prevent immediate navigation for guests");
+    assert.ok(headerSrc.includes("Login Required"), "Modal must show Login Required title");
+    assert.ok(
+      headerSrc.includes("Please log in first to access your cart and manage your items."),
+      "Modal must show required login message"
+    );
+    assert.ok(headerSrc.includes("Continue to Login"), "Modal must provide Continue to Login action");
+    assert.ok(headerSrc.includes("Cancel"), "Modal must provide Cancel action");
+    assert.ok(headerSrc.includes("router.push(cartLoginHref)"), "Continue to Login must navigate to /login?returnTo=%2Fcart");
+    assert.ok(!headerSrc.includes("alert(") && !headerSrc.includes("confirm("), "Must not use browser alert() or confirm()");
+    console.log("✅ [PASS] 6. Navbar Cart Login Required popup behavior verified");
+
     console.log("\nALL CART LOGOUT & AUTH GUARD TESTS PASSED\n");
   } finally {
     Module._load = origLoad;

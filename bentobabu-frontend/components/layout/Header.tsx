@@ -85,12 +85,14 @@ export function Header() {
   );
 
   const { user, status, logout } = useAuth();
+  const [showCartLoginModal, setShowCartLoginModal] = useState(false);
 
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const collectionsMenuRef = useRef<HTMLDivElement>(null);
 
   const loginHref = buildLoginUrl(pathname);
   const registerHref = buildRegisterUrl(pathname);
+  const cartLoginHref = buildLoginUrl("/cart");
 
   // Clear stored menu pathnames for prior routes asynchronously so returning to a previous route stays closed
   // without ever closing a menu belonging to the active route.
@@ -122,6 +124,18 @@ export function Header() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  // Close Cart Login Required modal on Escape key
+  useEffect(() => {
+    if (!showCartLoginModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setShowCartLoginModal(false);
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [showCartLoginModal]);
+
   const handleLogout = async () => {
     setAccountMenuOpen(false);
     setMobileMenuOpen(false);
@@ -134,6 +148,7 @@ export function Header() {
   const { data: categories = [] } = useCategories();
 
   return (
+    <>
     <header className="sticky top-0 z-40 w-full bg-[#FDFBF7]/95 backdrop-blur-md border-b border-[#E8E2D2]/80 shadow-[0_2px_12px_-4px_rgba(0,0,0,0.03)] transition-all">
       {/* Top Announcement Bar */}
       <div className="bg-[#243324] text-[#EDE8DE] text-[11px] sm:text-xs py-2 px-4 border-b border-[#354B35]/40 font-medium">
@@ -317,6 +332,12 @@ export function Header() {
             {/* 1. Shopping Cart Button */}
             <Link
               href="/cart"
+              onClick={(e) => {
+                if (status !== "authenticated" || !user) {
+                  e.preventDefault();
+                  setShowCartLoginModal(true);
+                }
+              }}
               className="relative flex items-center gap-2 h-10 px-3.5 sm:px-4 rounded-full bg-[#354B35] hover:bg-[#253525] text-[#F7F3EA] shadow-xs hover:shadow-md transition-all group shrink-0 cursor-pointer"
               aria-label="View Shopping Cart"
             >
@@ -641,5 +662,69 @@ export function Header() {
         </div>
       )}
     </header>
+
+    {/* Cart Login Required Modal */}
+    {showCartLoginModal && (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+        onClick={() => setShowCartLoginModal(false)}
+      >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cart-login-required-title"
+          className="relative w-full max-w-md rounded-3xl bg-[#FDFBF7] border border-[#E5DFC5] p-6 sm:p-7 shadow-xl space-y-5"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={() => setShowCartLoginModal(false)}
+            aria-label="Close modal"
+            className="absolute top-4 right-4 p-1.5 rounded-full text-[#6B776A] hover:text-[#222922] hover:bg-[#EDE8DE] transition-colors cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+
+          <div className="flex items-start gap-3.5 pr-6">
+            <div className="w-10 h-10 rounded-2xl bg-[#354B35]/10 flex items-center justify-center shrink-0">
+              <ShoppingBag className="w-5 h-5 text-[#354B35]" />
+            </div>
+            <div className="space-y-1.5">
+              <h2
+                id="cart-login-required-title"
+                className="font-serif text-xl font-bold text-[#222922]"
+              >
+                Login Required
+              </h2>
+              <p className="text-xs sm:text-sm text-[#6B776A] leading-relaxed">
+                Please log in first to access your cart and manage your items.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => setShowCartLoginModal(false)}
+              className="px-4 py-2.5 rounded-full border border-[#E5DFC5] bg-white text-xs font-semibold text-[#354B35] hover:bg-[#F7F3EA] transition-colors cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowCartLoginModal(false);
+                router.push(cartLoginHref);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full bg-[#354B35] hover:bg-[#253525] text-[#F7F3EA] text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+            >
+              <span>Continue to Login</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#DFC89B]" />
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   );
 }
