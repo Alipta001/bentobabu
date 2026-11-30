@@ -713,7 +713,7 @@ class OrderOperationsController {
           eventType: 'OUT_FOR_DELIVERY',
           metadata: {
             orderNumber: updatedOrder.orderNumber,
-            deliveryOtp: updatedOrder.deliveryOtpCode,
+            deliveryOtp: updatedOrder.deliveryOtpCode || pickupOtpPatch.deliveryOtpCode || order.deliveryOtpCode,
           },
         }).catch((e) => console.error('[Notification] OUT_FOR_DELIVERY dispatch error:', e.message));
 

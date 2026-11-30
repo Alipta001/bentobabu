@@ -192,6 +192,7 @@ const getEmailTemplate = (eventType, data = {}) => {
     items = [],
     deliveryAddress = null,
     reason = '',
+    deliveryOtp = '',
     ticketNumber = '',
     subject: ticketSubject = '',
     messagePreview = '',
@@ -295,6 +296,25 @@ const getEmailTemplate = (eventType, data = {}) => {
         <p style="font-size: 15px; color: #374151; margin: 0 0 12px 0;">
           Your delivery partner has picked up order <strong>#${orderNumber}</strong> and is heading toward your address.
         </p>
+        ${
+          deliveryOtp
+            ? `<div style="background-color: #F7F3EA; border: 2px dashed #354B35; border-radius: 8px; padding: 20px 16px; text-align: center; margin: 20px 0;">
+                <p style="margin: 0 0 6px 0; font-size: 11px; color: #755C2B; font-weight: 700; text-transform: uppercase; letter-spacing: 1px;">Delivery Verification OTP</p>
+                <span style="font-size: 32px; font-weight: 700; letter-spacing: 8px; color: #166534; font-family: 'Courier New', Courier, monospace; display: inline-block;">${deliveryOtp}</span>
+                <p style="margin: 8px 0 0 0; font-size: 12px; color: #4b5563;">
+                  Share this 6-digit code with your delivery partner when your parcel arrives.
+                </p>
+              </div>
+              <div style="background-color: #fffbeb; border-left: 4px solid #f59e0b; padding: 12px 16px; margin: 16px 0; border-radius: 0 4px 4px 0;">
+                <p style="margin: 0; font-size: 12px; color: #92400e; font-weight: 600;">
+                  Security Reminder
+                </p>
+                <p style="margin: 4px 0 0 0; font-size: 12px; color: #b45309; line-height: 1.4;">
+                  Please do not share this OTP with anyone before receiving your parcel.
+                </p>
+              </div>`
+            : ''
+        }
         ${
           deliveryAddress
             ? `<div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 12px; margin: 16px 0;">
@@ -479,7 +499,11 @@ const getEmailTemplate = (eventType, data = {}) => {
     customerName,
   });
 
-  const text = `${title}\n\nHello ${customerName},\n\nOrder: #${orderNumber}\n${preheader}\n\nFor support, email bentobabuofficial@gmail.com\nBentoBabu`;
+  const otpTextLine =
+    eventType === 'OUT_FOR_DELIVERY' && deliveryOtp
+      ? `\nDelivery Verification OTP: ${deliveryOtp}\nPlease do not share this OTP with anyone before receiving your parcel.\n`
+      : '';
+  const text = `${title}\n\nHello ${customerName},\n\nOrder: #${orderNumber}\n${preheader}${otpTextLine}\nFor support, email bentobabuofficial@gmail.com\nBentoBabu`;
 
   return {
     subject: `🍱 BentoBabu: ${title} (#${orderNumber || 'Bento'})`,
