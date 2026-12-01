@@ -35,7 +35,12 @@ test("OffersExperience renders distinctive hero, coordinated animations, and emp
     componentSrc,
     /We&apos;re thoughtfully preparing our next collection of wholesome\s+combos\. Check back soon\./
   );
-  assert.match(componentSrc, /bb-animate-hero-reveal/);
+  assert.match(componentSrc, /bb-orbit-spin/);
+  assert.match(componentSrc, /bb-orbit-counter-spin/);
+  assert.match(componentSrc, /orbitalDishes/);
+  assert.match(componentSrc, /getCanonicalImageKey/);
+  assert.match(componentSrc, /photo-1546069901-ba9599a7e63c/);
+  assert.match(componentSrc, /\/images\/placeholder\.png/);
   assert.match(componentSrc, /--bb-delay/);
   assert.match(componentSrc, /bb-reveal/);
   assert.match(componentSrc, /group-hover:scale-105/);
@@ -46,11 +51,12 @@ test("OffersExperience renders distinctive hero, coordinated animations, and emp
   assert.match(componentSrc, /offer\.imageUrl/);
 });
 
-test("globals.css includes coordinated entrance, mask reveal, and reduced-motion guards", () => {
+test("globals.css includes coordinated entrance, orbital rotation, and reduced-motion guards", () => {
   const cssSrc = read("app/globals.css");
 
   assert.match(cssSrc, /bb-animate-fade-up/);
-  assert.match(cssSrc, /bb-animate-hero-reveal/);
+  assert.match(cssSrc, /bb-orbit-spin/);
+  assert.match(cssSrc, /bb-orbit-counter-spin/);
   assert.match(cssSrc, /bb-animate-ambient/);
   assert.match(cssSrc, /bb-reveal/);
   assert.match(cssSrc, /prefers-reduced-motion:\s*reduce/);
