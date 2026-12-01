@@ -211,6 +211,40 @@ class NotificationDispatcher {
         inApp: true,
       };
 
+      let authoritativeDeliveryOtp = '';
+      if (eventType === 'OUT_FOR_DELIVERY') {
+        if (!orderRef) {
+          return { success: false, reason: 'Delivery OTP unavailable: missing order reference.' };
+        }
+
+        let freshOrder = null;
+        try {
+          freshOrder = await Order.findById(orderRef)
+            .select('+deliveryOtpCode +deliveryOtpExpiresAt +orderStatus')
+            .lean();
+        } catch (lookupErr) {
+          console.error('[Notification] Authoritative OTP lookup failed:', lookupErr.message);
+          return { success: false, reason: 'Delivery OTP lookup failed.' };
+        }
+
+        const isEligibleStatus = Boolean(
+          freshOrder && ['PICKED_UP', 'OUT_FOR_DELIVERY'].includes(freshOrder.orderStatus)
+        );
+        const isOtpPresent = Boolean(
+          freshOrder?.deliveryOtpCode && String(freshOrder.deliveryOtpCode).trim()
+        );
+        const isOtpNotExpired = Boolean(
+          freshOrder?.deliveryOtpExpiresAt &&
+            new Date() <= new Date(freshOrder.deliveryOtpExpiresAt)
+        );
+
+        if (!isEligibleStatus || !isOtpPresent || !isOtpNotExpired) {
+          return { success: false, reason: 'Delivery OTP unavailable or expired for order.' };
+        }
+
+        authoritativeDeliveryOtp = String(freshOrder.deliveryOtpCode).trim();
+      }
+
       const templateData = {
         orderNumber,
         grandTotal,
@@ -220,7 +254,7 @@ class NotificationDispatcher {
         reason,
         partnerName: metadata.partnerName || '',
         isOutForDelivery: metadata.isOutForDelivery || false,
-        deliveryOtp: metadata.deliveryOtp || resolvedOrder?.deliveryOtpCode || '',
+        deliveryOtp: authoritativeDeliveryOtp,
         ticketNumber: metadata.ticketNumber || '',
         subject: metadata.subject || '',
         replyAuthor: metadata.replyAuthor || '',
@@ -232,7 +266,7 @@ class NotificationDispatcher {
       const createdNotifications = [];
 
       // 1. ================= IN_APP NOTIFICATION =================
-      if (preferences.inApp !== false) {
+      if (preferences.inApp !== false && metadata.emailOnly !== true) {
         const inAppIdempotencyKey = `inapp_${orderRef || user._id}_${eventType}${metadata.idempotencySuffix || ''}`;
         const { subject, message } = getInAppMessage(eventType, templateData);
 
@@ -334,7 +368,9 @@ class NotificationDispatcher {
       // WhatsApp requires explicit customer consent: preferences.whatsapp === true
       const waIdempotencyKey = `wa_${orderRef || user._id}_${eventType}`;
 
-      if (!preferences.whatsapp) {
+      if (metadata.emailOnly === true) {
+        // Email-only dispatch (e.g. reassignment OTP email) skips WhatsApp
+      } else if (!preferences.whatsapp) {
         // Customer has NOT consented to WhatsApp notifications -> SKIPPED
         try {
           const skippedNotif = await Notification.findOneAndUpdate(

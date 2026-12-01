@@ -556,6 +556,20 @@ class AdminOrderController {
         },
       }).catch((e) => console.error('[Notification] ORDER_REASSIGNED dispatch error:', e.message));
 
+      if (isOutForDelivery && newPlainOtp) {
+        NotificationDispatcher.dispatch({
+          userId: updatedOrder.user,
+          orderId: updatedOrder._id,
+          order: updatedOrder,
+          eventType: 'OUT_FOR_DELIVERY',
+          metadata: {
+            orderNumber: updatedOrder.orderNumber,
+            emailOnly: true,
+            idempotencySuffix: `_reassign_${eventTimestamp}`,
+          },
+        }).catch((e) => console.error('[Notification] OUT_FOR_DELIVERY reassign dispatch error:', e.message));
+      }
+
       NotificationDispatcher.dispatch({
         userId: partner._id,
         orderId: updatedOrder._id,
