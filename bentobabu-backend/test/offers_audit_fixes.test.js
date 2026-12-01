@@ -23,6 +23,7 @@ const {
   OfferUsage,
   OfferUserCounter,
   Order,
+  Product,
   Coupon,
   CouponUsage,
   DeliverySlot,
@@ -369,20 +370,26 @@ async function runTests() {
     assert.strictEqual(disjointRes.discountPaise, 12000);
 
     // Admin validation rejects overlapping qualifying and reward products on create
+    const origProductCount = Product.countDocuments;
+    Product.countDocuments = async () => 1;
     const overlapAdminRes = createMockRes();
-    await OfferController.createOffer(
-      {
-        body: {
-          name: 'Invalid Overlap BOGO',
-          offerType: 'BOGO',
-          applicableProducts: [prodA.toString()],
-          bogoConfig: { buyQuantity: 1, getQuantity: 1, sameProduct: false, rewardProducts: [prodA.toString()] },
-          expiryDate: '2026-12-31',
+    try {
+      await OfferController.createOffer(
+        {
+          body: {
+            name: 'Invalid Overlap BOGO',
+            offerType: 'BOGO',
+            applicableProducts: [prodA.toString()],
+            bogoConfig: { buyQuantity: 1, getQuantity: 1, sameProduct: false, rewardProducts: [prodA.toString()] },
+            expiryDate: '2026-12-31',
+          },
         },
-      },
-      overlapAdminRes,
-      (e) => { throw e; }
-    );
+        overlapAdminRes,
+        (e) => { throw e; }
+      );
+    } finally {
+      Product.countDocuments = origProductCount;
+    }
     assert.strictEqual(overlapAdminRes.statusCode, 400);
 
     // -------------------------------------------------------------------------

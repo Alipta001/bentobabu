@@ -304,6 +304,8 @@ export interface AdminOffer {
   name: string;
   internalDescription: string;
   customerDescription: string;
+  imageUrl?: string;
+  isFeatured?: boolean;
   offerType: OfferType;
   applicationMode: OfferApplicationMode;
   promoCode: string | null;

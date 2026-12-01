@@ -42,6 +42,8 @@ test("OffersExperience renders distinctive hero, coordinated animations, and emp
   assert.match(componentSrc, /prefers-reduced-motion: reduce/);
   assert.match(componentSrc, /getOfferBadgeLabel/);
   assert.match(componentSrc, /ProductCard/);
+  assert.match(componentSrc, /o\.isFeatured/);
+  assert.match(componentSrc, /offer\.imageUrl/);
 });
 
 test("globals.css includes coordinated entrance, mask reveal, and reduced-motion guards", () => {

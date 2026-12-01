@@ -130,8 +130,18 @@ export function OffersExperience({
     return offers.filter((o) => o.applicationMode === activeFilter);
   }, [offers, activeFilter]);
 
-  const featuredOffer = filteredOffers[0] ?? null;
-  const remainingOffers = filteredOffers.slice(1);
+  const featuredOffer = useMemo(
+    () =>
+      filteredOffers.find((o) => o.isFeatured) ?? filteredOffers[0] ?? null,
+    [filteredOffers]
+  );
+  const remainingOffers = useMemo(
+    () =>
+      featuredOffer
+        ? filteredOffers.filter((o) => o.id !== featuredOffer.id)
+        : [],
+    [filteredOffers, featuredOffer]
+  );
 
   // Build curated collections strictly from real offers that map to real categories/products
   const curatedCollections = useMemo(() => {
@@ -521,6 +531,7 @@ export function OffersExperience({
                   const expiryLabel = formatValidityDate(offer.expiryDate);
                   const matched = getMatchedProductsForOffer(offer, products);
                   const leadProduct = matched[0];
+                  const cardImage = offer.imageUrl || leadProduct?.imageUrl;
 
                   return (
                     <article
@@ -528,16 +539,13 @@ export function OffersExperience({
                       style={{ transitionDelay: `${Math.min(index, 4) * 90}ms` }}
                       className="bb-reveal group rounded-3xl border border-[#E5DFC5] bg-[#FDFBF7] overflow-hidden shadow-xs hover:shadow-lg hover:-translate-y-1.5 hover:border-[#B99A60]/70 transition-all duration-300 flex flex-col justify-between"
                     >
-                      {leadProduct?.imageUrl && (
+                      {cardImage && (
                         <div className="relative h-48 w-full overflow-hidden bg-[#EDE8DE]">
                           <Image
-                            src={getOptimizedImageUrl(
-                              leadProduct.imageUrl,
-                              "card"
-                            )}
-                            alt={leadProduct.name}
+                            src={getOptimizedImageUrl(cardImage, "card")}
+                            alt={offer.name || leadProduct?.name || "BentoBabu Offer"}
                             fill
-                            unoptimized={!isCloudinaryUrl(leadProduct.imageUrl)}
+                            unoptimized={!isCloudinaryUrl(cardImage)}
                             sizes="(max-width: 768px) 100vw, 50vw"
                             className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
                           />
@@ -557,7 +565,7 @@ export function OffersExperience({
                       <div className="p-6 sm:p-7 flex-1 flex flex-col justify-between gap-6">
                         <div className="space-y-4">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            {!leadProduct?.imageUrl && badge && (
+                            {!cardImage && badge && (
                               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#354B35] text-[#DFC89B] text-[11px] font-bold tracking-wide">
                                 <Tag className="w-3 h-3" />
                                 {badge}
@@ -727,7 +735,8 @@ function FeaturedOfferCard({
   const badge = getOfferBadgeLabel(offer);
   const expiryLabel = formatValidityDate(offer.expiryDate);
   const previewProducts = matchedProducts.slice(0, 3);
-  const spotlightImage = previewProducts[0]?.imageUrl || fallbackImage;
+  const spotlightImage =
+    offer.imageUrl || previewProducts[0]?.imageUrl || fallbackImage;
 
   return (
     <div className="bb-reveal group rounded-[2rem] border border-[#E5DFC5] hover:border-[#B99A60]/70 bg-[#FDFBF7] overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300">
