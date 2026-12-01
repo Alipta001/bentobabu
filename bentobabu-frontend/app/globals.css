@@ -109,10 +109,101 @@
   animation: bb-gold-sweep 1150ms cubic-bezier(0.4, 0, 0.2, 1) 200ms forwards;
 }
 
+/* Premium Offers Page — Coordinated entrance, reveal & ambient animations */
+@keyframes bb-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes bb-hero-mask-reveal {
+  from {
+    opacity: 0;
+    transform: scale(1.06);
+    clip-path: inset(8% 0 8% 0 round 2rem);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+    clip-path: inset(0 0 0 0 round 2rem);
+  }
+}
+
+@keyframes bb-float-slow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+@keyframes bb-ambient-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -14px, 0) scale(1.06);
+  }
+}
+
+.bb-animate-fade-up {
+  animation: bb-fade-up 750ms cubic-bezier(0.22, 1, 0.36, 1) var(--bb-delay, 0ms) both;
+}
+
+.bb-animate-hero-reveal {
+  animation: bb-hero-mask-reveal 950ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+.bb-animate-float-slow {
+  animation: bb-float-slow 6.5s ease-in-out infinite;
+}
+
+.bb-animate-ambient {
+  animation: bb-ambient-drift 14s ease-in-out infinite;
+}
+
+.bb-reveal {
+  opacity: 0;
+  transform: translate3d(0, 28px, 0) scale(0.985);
+  transition:
+    opacity 720ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 720ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.bb-reveal[data-visible="true"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bb-anim-sweep {
     animation: none !important;
     opacity: 0 !important;
     transform: none !important;
+  }
+
+  .bb-animate-fade-up,
+  .bb-animate-hero-reveal,
+  .bb-animate-float-slow,
+  .bb-animate-ambient {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    clip-path: none !important;
+  }
+
+  .bb-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
   }
 }

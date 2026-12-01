@@ -152,6 +152,11 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/offers" className="hover:text-white transition-colors">
+                  Curated Offers
+                </Link>
+              </li>
+              <li>
                 <Link href="/videos" className="hover:text-white transition-colors">
                   Videos & Recipes
                 </Link>

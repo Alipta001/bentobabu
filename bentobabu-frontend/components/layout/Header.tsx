@@ -221,13 +221,13 @@ export function Header() {
             </Link>
 
             <Link
-              href="/videos"
-              className={`px-4 py-2 rounded-full text-xs font-semibold tracking-wide transition-all ${pathname.startsWith("/videos")
+              href="/offers"
+              className={`px-4 py-2 rounded-full text-xs font-semibold tracking-wide transition-all ${pathname.startsWith("/offers")
                 ? "bg-[#354B35] text-[#F7F3EA] shadow-xs"
                 : "text-[#354B35] hover:bg-[#354B35]/8 hover:text-[#222922]"
                 }`}
             >
-              Videos
+              Offers
             </Link>
 
             {/* Collections Dropdown */}
@@ -417,6 +417,14 @@ export function Header() {
                         <span>Saved Addresses</span>
                       </Link>
                       <Link
+                        href="/videos"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#222922] hover:bg-[#F7F3EA] hover:text-[#354B35] transition-colors"
+                      >
+                        <Video className="w-4 h-4 text-[#8A9A86]" />
+                        <span>Gallery</span>
+                      </Link>
+                      <Link
                         href="/support"
                         onClick={() => setAccountMenuOpen(false)}
                         className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#222922] hover:bg-[#F7F3EA] hover:text-[#354B35] transition-colors"
@@ -501,15 +509,15 @@ export function Header() {
               </span>
             </Link>
             <Link
-              href="/videos"
+              href="/offers"
               onClick={() => setMobileMenuOpen(false)}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${pathname.startsWith("/videos")
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${pathname.startsWith("/offers")
                 ? "bg-[#354B35] text-[#F7F3EA]"
                 : "text-[#354B35] hover:bg-[#354B35]/8"
                 }`}
             >
-              <Video className="w-4 h-4" />
-              <span>Video Library & Recipes</span>
+              <Sparkles className="w-4 h-4" />
+              <span>Curated Offers</span>
             </Link>
             <Link
               href="/#why-choose-us"
@@ -578,7 +586,7 @@ export function Header() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   <Link
                     href="/account"
                     onClick={() => setMobileMenuOpen(false)}
@@ -599,6 +607,13 @@ export function Header() {
                     className="p-2 text-center rounded-xl bg-white border border-[#E8E2D2] text-[11px] font-semibold text-[#354B35] hover:bg-[#F7F3EA]"
                   >
                     Addresses
+                  </Link>
+                  <Link
+                    href="/videos"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="p-2 text-center rounded-xl bg-white border border-[#E8E2D2] text-[11px] font-semibold text-[#354B35] hover:bg-[#F7F3EA]"
+                  >
+                    Gallery
                   </Link>
                   <Link
                     href="/support"
