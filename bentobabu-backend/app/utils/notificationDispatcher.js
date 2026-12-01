@@ -220,6 +220,7 @@ class NotificationDispatcher {
         reason,
         partnerName: metadata.partnerName || '',
         isOutForDelivery: metadata.isOutForDelivery || false,
+        deliveryOtp: metadata.deliveryOtp || resolvedOrder?.deliveryOtpCode || '',
         ticketNumber: metadata.ticketNumber || '',
         subject: metadata.subject || '',
         replyAuthor: metadata.replyAuthor || '',
@@ -266,6 +267,11 @@ class NotificationDispatcher {
         const emailIdempotencyKey = `email_${orderRef || user._id}_${eventType}${metadata.idempotencySuffix || ''}`;
         const { subject, html, text } = getEmailTemplate(eventType, templateData);
 
+        const persistedMessage =
+          eventType === 'OUT_FOR_DELIVERY'
+            ? `Your bento box for order #${orderNumber} is out for delivery. Delivery verification email dispatched.`
+            : text;
+
         let emailRecord = null;
         try {
           // Check if already created or create PENDING record
@@ -278,7 +284,7 @@ class NotificationDispatcher {
               eventType,
               recipient: user.email,
               subject,
-              message: text,
+              message: persistedMessage,
               templateName: eventType,
               status: 'PENDING',
               idempotencyKey: emailIdempotencyKey,
@@ -453,12 +459,52 @@ class NotificationDispatcher {
 
     try {
       if (notification.channel === 'EMAIL') {
-        const sendResult = await sendEmail({
+        let emailPayload = {
           to: notification.recipient,
           subject: notification.subject,
           html: notification.message,
           text: notification.message,
-        });
+        };
+
+        if (notification.eventType === 'OUT_FOR_DELIVERY') {
+          const [order, user] = await Promise.all([
+            notification.order
+              ? Order.findById(notification.order).select('+deliveryOtpCode +deliveryOtpExpiresAt').lean()
+              : Promise.resolve(null),
+            notification.user ? User.findById(notification.user).lean() : Promise.resolve(null),
+          ]);
+
+          const isEligibleStatus = Boolean(order && ['PICKED_UP', 'OUT_FOR_DELIVERY'].includes(order.orderStatus));
+          const isOtpValid = Boolean(
+            order?.deliveryOtpCode &&
+              (!order.deliveryOtpExpiresAt || new Date() <= new Date(order.deliveryOtpExpiresAt))
+          );
+
+          if (!isEligibleStatus || !isOtpValid) {
+            notification.status = 'FAILED';
+            notification.attempts += 1;
+            notification.lastError = 'Delivery OTP unavailable or expired for order.';
+            await notification.save();
+            return notification;
+          }
+
+          const rebuilt = getEmailTemplate('OUT_FOR_DELIVERY', {
+            orderNumber: order.orderNumber || notification.metadata?.orderNumber || '',
+            grandTotal: order.grandTotal ?? notification.metadata?.grandTotal,
+            customerName: user?.name || 'Customer',
+            items: order.items || [],
+            deliveryAddress: order.deliveryAddress || null,
+            deliveryOtp: order.deliveryOtpCode,
+          });
+          emailPayload = {
+            to: notification.recipient,
+            subject: rebuilt.subject,
+            html: rebuilt.html,
+            text: rebuilt.text,
+          };
+        }
+
+        const sendResult = await sendEmail(emailPayload);
 
         if (sendResult.success) {
           notification.status = 'SENT';
