@@ -20,6 +20,7 @@ import { FaqAccordion } from "@/components/home/FaqAccordion";
 import { ReviewCarousel, HomeReviewItem } from "@/components/home/ReviewCarousel";
 import { NewsletterForm } from "@/components/home/NewsletterForm";
 import { SignatureWelcomeOverlay } from "@/components/home/SignatureWelcomeOverlay";
+import { ComboOffersSection } from "@/components/home/ComboOffersSection";
 import { BrandConfig, brandConfig } from "@/config/brand";
 import { mergeBrandConfig } from "@/services/brandService";
 import { INITIAL_PRODUCTS } from "@/lib/data/products";
@@ -371,6 +372,9 @@ export default async function HomePage() {
             )}
           </div>
         </section>
+
+        {/* 2.5 Value Meal Combos */}
+        <ComboOffersSection />
 
         {/* 3. Bestselling Products */}
         <section className="py-20">

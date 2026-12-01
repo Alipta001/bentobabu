@@ -117,6 +117,44 @@ export const cartSlice = createSlice({
       }
       saveState(state);
     },
+    addManyToCart: (
+      state,
+      action: PayloadAction<{
+        items: Array<{
+          product: Product;
+          quantity: number;
+        }>;
+      }>
+    ) => {
+      const incoming = action.payload?.items;
+      if (!Array.isArray(incoming) || incoming.length === 0) return;
+
+      for (const entry of incoming) {
+        if (!entry?.product?.id || !Number.isInteger(entry.quantity) || entry.quantity < 1) {
+          return;
+        }
+      }
+
+      for (const entry of incoming) {
+        const existing = state.items.find(
+          (item) =>
+            item.product.id === entry.product.id &&
+            (item.variantId ? String(item.variantId) : null) === null
+        );
+        if (existing) {
+          existing.quantity += entry.quantity;
+        } else {
+          state.items.push({
+            product: entry.product,
+            quantity: entry.quantity,
+            variantId: null,
+            variantName: null,
+            unitPrice: entry.product.price,
+          });
+        }
+      }
+      saveState(state);
+    },
     updateQuantity: (
       state,
       action: PayloadAction<{ productId: string; quantity: number; variantId?: string | null }>
@@ -193,6 +231,7 @@ export const {
   hydrateCart,
   setCartItems,
   addToCart,
+  addManyToCart,
   updateQuantity,
   removeFromCart,
   applyCoupon,

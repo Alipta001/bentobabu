@@ -15,6 +15,7 @@ import {
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { ProductCard } from "@/components/product/ProductCard";
+import { ComboOffersSection } from "@/components/home/ComboOffersSection";
 import { useProducts, useCategories } from "@/hooks/useQueries";
 import { DietaryType, ProductFilterOptions } from "@/types";
 import { deduplicateProductsById } from "@/lib/menuUtils";
@@ -551,6 +552,7 @@ export default function MenuPage() {
                 </div>
               ) : (
                 <div className="space-y-8 sm:space-y-10">
+                  {!isSearchActive && <ComboOffersSection compact />}
                   {!isSearchActive && signatureProducts.length > 0 && (
                     <>
                       <section

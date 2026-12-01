@@ -10,7 +10,176 @@ function sanitizeObjectIds(list) {
   return [...new Set(list.map((v) => String(v).trim()).filter((v) => mongoose.Types.ObjectId.isValid(v)))];
 }
 
-function serializePublicOffer(offer) {
+async function validateAndBuildComboConfig(rawComboConfig) {
+  if (!rawComboConfig || typeof rawComboConfig !== 'object' || !Array.isArray(rawComboConfig.items)) {
+    return { error: 'Combo offers require at least 2 distinct products' };
+  }
+  if (rawComboConfig.items.length < 2) {
+    return { error: 'Combo offers require at least 2 distinct products' };
+  }
+
+  const seen = new Set();
+  const normalizedItems = [];
+  for (const entry of rawComboConfig.items) {
+    const rawProduct = entry?.product && typeof entry.product === 'object'
+      ? entry.product._id || entry.product.id || ''
+      : entry?.product;
+    const pid = String(rawProduct || '').trim();
+    if (!mongoose.Types.ObjectId.isValid(pid)) {
+      return { error: 'Each combo item must reference a valid product' };
+    }
+    if (seen.has(pid)) {
+      return { error: 'Duplicate products are not allowed in a combo offer' };
+    }
+    seen.add(pid);
+
+    const qty = Number(entry?.quantity);
+    if (!Number.isInteger(qty) || qty < 1) {
+      return { error: 'Combo product quantities must be positive integers' };
+    }
+    normalizedItems.push({ product: pid, quantity: qty });
+  }
+
+  if (
+    rawComboConfig.comboPrice === null ||
+    rawComboConfig.comboPrice === undefined ||
+    rawComboConfig.comboPrice === ''
+  ) {
+    return { error: 'Combo selling price is required' };
+  }
+  const comboPrice = Number(rawComboConfig.comboPrice);
+  if (!Number.isFinite(comboPrice) || comboPrice < 0) {
+    return { error: 'Combo selling price must be a non-negative number' };
+  }
+
+  const productIds = normalizedItems.map((it) => it.product);
+  const dbProducts = await Product.find({ _id: { $in: productIds } })
+    .select('_id name price isActive isAvailable hasVariants')
+    .lean();
+  const productMap = new Map(dbProducts.map((p) => [p._id.toString(), p]));
+
+  if (productMap.size !== productIds.length) {
+    return { error: 'One or more selected combo products do not exist' };
+  }
+
+  let originalBundlePaise = 0;
+  for (const item of normalizedItems) {
+    const prod = productMap.get(item.product);
+    if (prod.isActive === false || prod.isAvailable === false) {
+      return { error: `Combo product "${prod.name || item.product}" is inactive or unavailable` };
+    }
+    if (prod.hasVariants) {
+      return { error: `Combo product "${prod.name || item.product}" has variants and cannot be added to a combo` };
+    }
+    const unitPaise = Math.round(Number(prod.price) * 100);
+    if (!Number.isFinite(unitPaise) || unitPaise < 0) {
+      return { error: `Combo product "${prod.name || item.product}" has an invalid price` };
+    }
+    originalBundlePaise += unitPaise * item.quantity;
+  }
+
+  const comboPricePaise = Math.round(comboPrice * 100);
+  if (comboPricePaise >= originalBundlePaise) {
+    return { error: 'Combo selling price must be less than the combined individual product price' };
+  }
+
+  return {
+    comboConfig: {
+      items: normalizedItems,
+      comboPrice: comboPricePaise / 100,
+    },
+  };
+}
+
+function resolveProductImageUrl(prod) {
+  if (!prod || typeof prod !== 'object') return '';
+  if (Array.isArray(prod.images) && prod.images.length > 0 && typeof prod.images[0] === 'string' && prod.images[0].trim()) {
+    return prod.images[0].trim();
+  }
+  if (Array.isArray(prod.imagesData) && prod.imagesData.length > 0 && typeof prod.imagesData[0]?.secureUrl === 'string' && prod.imagesData[0].secureUrl.trim()) {
+    return prod.imagesData[0].secureUrl.trim();
+  }
+  return '';
+}
+
+function buildPublicComboConfig(offer, comboProductMap = null) {
+  const cfg = offer?.comboConfig;
+  if (!cfg || !Array.isArray(cfg.items) || cfg.items.length < 2) {
+    return null;
+  }
+  if (typeof cfg.comboPrice !== 'number' || !Number.isFinite(cfg.comboPrice) || cfg.comboPrice < 0) {
+    return null;
+  }
+
+  const seen = new Set();
+  const serializedItems = [];
+  let originalCombinedPaise = 0;
+
+  for (const entry of cfg.items) {
+    const rawProduct = entry?.product;
+    const pid =
+      rawProduct && typeof rawProduct === 'object' && rawProduct._id
+        ? rawProduct._id.toString()
+        : String(rawProduct || '').trim();
+    if (!mongoose.Types.ObjectId.isValid(pid) || seen.has(pid)) {
+      return null;
+    }
+    seen.add(pid);
+
+    const qty = Number(entry?.quantity);
+    if (!Number.isInteger(qty) || qty < 1) {
+      return null;
+    }
+
+    const prod =
+      comboProductMap instanceof Map
+        ? comboProductMap.get(pid)
+        : rawProduct && typeof rawProduct === 'object' && rawProduct.price !== undefined
+          ? rawProduct
+          : null;
+
+    if (!prod || prod.isActive === false || prod.isAvailable === false || prod.hasVariants === true) {
+      return null;
+    }
+
+    const unitPaise = Math.round(Number(prod.price) * 100);
+    if (!Number.isFinite(unitPaise) || unitPaise < 0) {
+      return null;
+    }
+
+    originalCombinedPaise += unitPaise * qty;
+    serializedItems.push({
+      productId: pid,
+      name: prod.name || '',
+      slug: prod.slug || '',
+      price: unitPaise / 100,
+      quantity: qty,
+      imageUrl: resolveProductImageUrl(prod),
+    });
+  }
+
+  const comboPricePaise = Math.round(cfg.comboPrice * 100);
+  if (comboPricePaise >= originalCombinedPaise) {
+    return null;
+  }
+
+  return {
+    items: serializedItems,
+    comboPrice: comboPricePaise / 100,
+    originalCombinedPrice: originalCombinedPaise / 100,
+    customerSavings: (originalCombinedPaise - comboPricePaise) / 100,
+  };
+}
+
+function serializePublicOffer(offer, comboProductMap = null) {
+  let publicComboConfig;
+  if (offer.offerType === 'COMBO') {
+    publicComboConfig = buildPublicComboConfig(offer, comboProductMap);
+    if (!publicComboConfig) {
+      return null;
+    }
+  }
+
   return {
     id: offer._id ? offer._id.toString() : offer.id,
     name: offer.name,
@@ -23,6 +192,7 @@ function serializePublicOffer(offer) {
     minimumOrderAmount: offer.minimumOrderAmount || 0,
     maximumDiscount: offer.maximumDiscount ?? null,
     bogoConfig: offer.offerType === 'BOGO' ? offer.bogoConfig : undefined,
+    comboConfig: offer.offerType === 'COMBO' ? publicComboConfig : undefined,
     applicableProducts: Array.isArray(offer.applicableProducts)
       ? offer.applicableProducts.map((p) => (p && p._id ? p._id.toString() : String(p)))
       : [],
@@ -30,6 +200,7 @@ function serializePublicOffer(offer) {
       ? offer.applicableCategories.map((c) => (c && c._id ? c._id.toString() : String(c)))
       : [],
     isFirstOrderOnly: Boolean(offer.isFirstOrderOnly || offer.offerType === 'FIRST_ORDER'),
+    isActive: Boolean(offer.isActive),
     startDate: offer.startDate,
     expiryDate: offer.expiryDate,
     priority: offer.priority ?? 10,
@@ -67,9 +238,37 @@ class OfferController {
         .sort({ priority: -1, createdAt: 1 })
         .lean();
 
-      const eligible = offers
-        .filter((o) => o.usageLimit === null || o.usageLimit === undefined || o.usedCount < o.usageLimit)
-        .map(serializePublicOffer);
+      const usageEligible = offers.filter(
+        (o) => o.usageLimit === null || o.usageLimit === undefined || o.usedCount < o.usageLimit
+      );
+
+      const comboProductIds = [
+        ...new Set(
+          usageEligible
+            .filter((o) => o.offerType === 'COMBO' && Array.isArray(o.comboConfig?.items))
+            .flatMap((o) =>
+              o.comboConfig.items
+                .map((it) =>
+                  it?.product && typeof it.product === 'object' && it.product._id
+                    ? it.product._id.toString()
+                    : String(it?.product || '').trim()
+                )
+                .filter((pid) => mongoose.Types.ObjectId.isValid(pid))
+            )
+        ),
+      ];
+
+      let comboProductMap = null;
+      if (comboProductIds.length > 0) {
+        const comboProducts = await Product.find({ _id: { $in: comboProductIds } })
+          .select('_id name slug price images imagesData isActive isAvailable hasVariants')
+          .lean();
+        comboProductMap = new Map(comboProducts.map((p) => [p._id.toString(), p]));
+      }
+
+      const eligible = usageEligible
+        .map((o) => serializePublicOffer(o, comboProductMap))
+        .filter(Boolean);
 
       await redisSet(PUBLIC_OFFERS_CACHE_KEY, eligible, 60);
 
@@ -294,7 +493,8 @@ class OfferController {
           .limit(limit)
           .populate('applicableProducts', 'name slug price')
           .populate('applicableCategories', 'name slug')
-          .populate('bogoConfig.rewardProducts', 'name slug price'),
+          .populate('bogoConfig.rewardProducts', 'name slug price')
+          .populate('comboConfig.items.product', 'name slug price isActive isAvailable hasVariants'),
         Offer.countDocuments(filter),
         Offer.find({ isDeleted: false }).select('isActive startDate expiryDate usedCount totalDiscountGiven').lean(),
       ]);
@@ -347,7 +547,8 @@ class OfferController {
       const offer = await Offer.findOne({ _id: req.params.id, isDeleted: false })
         .populate('applicableProducts', 'name slug price')
         .populate('applicableCategories', 'name slug')
-        .populate('bogoConfig.rewardProducts', 'name slug price');
+        .populate('bogoConfig.rewardProducts', 'name slug price')
+        .populate('comboConfig.items.product', 'name slug price isActive isAvailable hasVariants');
 
       if (!offer) {
         return res.status(404).json({ success: false, message: 'Offer not found' });
@@ -422,6 +623,15 @@ class OfferController {
         });
       }
 
+      let validatedComboConfig = { items: [], comboPrice: null };
+      if (offerType === 'COMBO') {
+        const comboResult = await validateAndBuildComboConfig(body.comboConfig);
+        if (comboResult.error) {
+          return res.status(400).json({ success: false, message: comboResult.error });
+        }
+        validatedComboConfig = comboResult.comboConfig;
+      }
+
       const offer = new Offer({
         name: String(body.name).trim(),
         internalDescription: typeof body.internalDescription === 'string' ? body.internalDescription.trim() : '',
@@ -432,7 +642,7 @@ class OfferController {
         discountValueType: String(
           body.discountValueType || (offerType === 'FLAT' ? 'FLAT' : 'PERCENTAGE')
         ).toUpperCase(),
-        discountValue: offerType === 'BOGO' ? 0 : Math.max(0, Number(body.discountValue) || 0),
+        discountValue: offerType === 'BOGO' || offerType === 'COMBO' ? 0 : Math.max(0, Number(body.discountValue) || 0),
         minimumOrderAmount: Math.max(0, Number(body.minimumOrderAmount) || 0),
         maximumDiscount:
           body.maximumDiscount !== undefined && body.maximumDiscount !== null && body.maximumDiscount !== ''
@@ -447,6 +657,7 @@ class OfferController {
           allowMultipleRewards: body.bogoConfig?.allowMultipleRewards !== false,
           maxRewardsPerOrder: Math.max(1, parseInt(body.bogoConfig?.maxRewardsPerOrder, 10) || 5),
         },
+        comboConfig: validatedComboConfig,
         applicableProducts: sanitizeObjectIds(body.applicableProducts),
         applicableCategories: sanitizeObjectIds(body.applicableCategories),
         isFirstOrderOnly: Boolean(body.isFirstOrderOnly || offerType === 'FIRST_ORDER'),
@@ -567,6 +778,18 @@ class OfferController {
       }
       if (body.applicableProducts !== undefined) offer.applicableProducts = sanitizeObjectIds(body.applicableProducts);
       if (body.applicableCategories !== undefined) offer.applicableCategories = sanitizeObjectIds(body.applicableCategories);
+
+      if (offer.offerType === 'COMBO') {
+        const comboSource = body.comboConfig !== undefined ? body.comboConfig : offer.comboConfig;
+        const comboResult = await validateAndBuildComboConfig(comboSource);
+        if (comboResult.error) {
+          return res.status(400).json({ success: false, message: comboResult.error });
+        }
+        offer.comboConfig = comboResult.comboConfig;
+        offer.discountValue = 0;
+      } else {
+        offer.comboConfig = { items: [], comboPrice: null };
+      }
 
       if (offer.offerType === 'BOGO' && offer.bogoConfig && offer.bogoConfig.sameProduct === false) {
         const rewardIds = (offer.bogoConfig.rewardProducts || []).map((id) => id.toString());

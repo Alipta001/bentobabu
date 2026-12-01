@@ -424,6 +424,161 @@ class CartController {
   }
 
   /**
+   * POST /api/v1/cart/items/bulk
+   * Atomically validate and add multiple non-variant products to the authenticated customer's cart
+   */
+  static async addItemsBulk(req, res, next) {
+    try {
+      const rawItems = req.body?.items;
+      if (!Array.isArray(rawItems) || rawItems.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'A non-empty items array is required',
+        });
+      }
+
+      const seen = new Set();
+      const requestedItems = [];
+      for (const entry of rawItems) {
+        const pid = entry?.productId ? String(entry.productId).trim() : '';
+        if (!pid || !mongoose.Types.ObjectId.isValid(pid)) {
+          return res.status(400).json({
+            success: false,
+            message: 'Valid Product identifier is required for every item',
+          });
+        }
+        if (seen.has(pid)) {
+          return res.status(400).json({
+            success: false,
+            message: 'Duplicate products are not allowed in bulk cart addition',
+          });
+        }
+        seen.add(pid);
+
+        const rawQty = entry?.quantity;
+        const qty = typeof rawQty === 'boolean' || rawQty === null || rawQty === '' ? NaN : Number(rawQty);
+        if (!Number.isInteger(qty) || qty < 1) {
+          return res.status(400).json({
+            success: false,
+            message: 'Quantity must be a positive integer (minimum 1)',
+          });
+        }
+        requestedItems.push({ productId: pid, quantity: qty });
+      }
+
+      const productIds = requestedItems.map((it) => it.productId);
+      const todayStr = getKolkataDateString();
+
+      const [products, dailyMenu, dailyInvMap, existingCart] = await Promise.all([
+        Product.find({ _id: { $in: productIds } })
+          .select('_id name isActive isAvailable hasVariants stockQuantity')
+          .lean(),
+        DailyMenu.findOne({ date: todayStr, isPublished: true }).lean(),
+        DailyInventoryService.getInventoryMapForDate(productIds, todayStr),
+        Cart.findOne({ user: req.user.id }),
+      ]);
+
+      const productMap = new Map(products.map((p) => [p._id.toString(), p]));
+      const dailyMap = new Map();
+      if (dailyMenu && Array.isArray(dailyMenu.items)) {
+        dailyMenu.items.forEach((it) => {
+          const idStr = it.product?._id ? it.product._id.toString() : it.product?.toString();
+          if (idStr) dailyMap.set(idStr, Boolean(it.isAvailable));
+        });
+      }
+
+      const cart = existingCart || new Cart({ user: req.user.id, items: [] });
+      const candidateUpdates = [];
+
+      for (const reqItem of requestedItems) {
+        const product = productMap.get(reqItem.productId);
+        if (!product) {
+          return res.status(404).json({
+            success: false,
+            message: `Product not found (${reqItem.productId})`,
+          });
+        }
+        if (!product.isActive) {
+          return res.status(400).json({
+            success: false,
+            message: `"${product.name}" is inactive and cannot be added to cart`,
+          });
+        }
+        if (!product.isAvailable) {
+          return res.status(400).json({
+            success: false,
+            message: `"${product.name}" is currently unavailable and cannot be ordered`,
+          });
+        }
+        if (product.hasVariants) {
+          return res.status(400).json({
+            success: false,
+            message: `"${product.name}" has variants and cannot be added through this operation`,
+          });
+        }
+
+        const inv = dailyInvMap.get(reqItem.productId);
+        const isManuallyDisabled = Boolean(inv?.isManuallyDisabled);
+        const isMenuAvailable = !dailyMap.has(reqItem.productId) || dailyMap.get(reqItem.productId) === true;
+        if (isManuallyDisabled || !isMenuAvailable) {
+          return res.status(400).json({
+            success: false,
+            message: `"${product.name}" is not available on today's menu`,
+          });
+        }
+
+        const effectiveStock = inv !== undefined ? inv.remainingStock : (product.stockQuantity || 0);
+        const existingIndex = cart.items.findIndex(
+          (i) => i.product.toString() === reqItem.productId && !i.variantId
+        );
+        const existingQty = existingIndex > -1 ? cart.items[existingIndex].quantity : 0;
+        const newTotalQuantity = existingQty + reqItem.quantity;
+
+        if (newTotalQuantity > effectiveStock) {
+          return res.status(400).json({
+            success: false,
+            code: 'ITEM_CAPACITY_EXCEEDED',
+            message:
+              effectiveStock <= 0
+                ? `"${product.name}" is sold out for today.`
+                : `Insufficient stock for "${product.name}". Only ${effectiveStock} packet(s) available for today.`,
+          });
+        }
+
+        candidateUpdates.push({
+          product,
+          existingIndex,
+          quantity: reqItem.quantity,
+          newTotalQuantity,
+        });
+      }
+
+      for (const upd of candidateUpdates) {
+        if (upd.existingIndex > -1) {
+          cart.items[upd.existingIndex].quantity = upd.newTotalQuantity;
+        } else {
+          cart.items.push({
+            product: upd.product._id,
+            variantId: null,
+            quantity: upd.quantity,
+          });
+        }
+      }
+
+      await cart.save();
+      const data = await CartController.calculateCart(cart);
+
+      return res.status(200).json({
+        success: true,
+        message: 'Products added to cart successfully',
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
    * PATCH /api/v1/cart/items/:productId
    * Update quantity of an existing item in the cart
    */

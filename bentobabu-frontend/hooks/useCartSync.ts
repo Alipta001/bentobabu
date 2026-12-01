@@ -5,6 +5,7 @@ import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   setCartItems,
   addToCart as localAddToCart,
+  addManyToCart as localAddManyToCart,
   updateQuantity as localUpdateQuantity,
   removeFromCart as localRemoveFromCart,
   clearCart as localClearCart,
@@ -177,6 +178,34 @@ export function useCartSync() {
     [dispatch, user]
   );
 
+  const addComboItems = useCallback(
+    async (items: Array<{ product: Product; quantity: number }>) => {
+      if (!Array.isArray(items) || items.length === 0) {
+        throw new Error("Combo items are required");
+      }
+      for (const entry of items) {
+        if (!entry?.product?.id || !Number.isInteger(entry.quantity) || entry.quantity < 1) {
+          throw new Error("Invalid combo item configuration");
+        }
+      }
+
+      if (user) {
+        const result = await cartService.addItemsBulk(
+          items.map((it) => ({
+            productId: it.product.id,
+            quantity: it.quantity,
+          }))
+        );
+        dispatch(setCartItems(result.items));
+        return result.items;
+      }
+
+      dispatch(localAddManyToCart({ items }));
+      return items;
+    },
+    [dispatch, user]
+  );
+
   const setQuantity = useCallback(
     async (productId: string, quantity: number, variantId?: string | null) => {
       // Optimistic update
@@ -227,6 +256,7 @@ export function useCartSync() {
     cartItemCount: cartItems.length,
     appliedCoupon,
     addItem,
+    addComboItems,
     setQuantity,
     removeItem,
     clear,

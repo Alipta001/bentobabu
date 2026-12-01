@@ -279,7 +279,7 @@ export interface Coupon {
   expiresAt: string;
 }
 
-export type OfferType = "PERCENTAGE" | "FLAT" | "BOGO" | "MIN_ORDER" | "FIRST_ORDER";
+export type OfferType = "PERCENTAGE" | "FLAT" | "BOGO" | "MIN_ORDER" | "FIRST_ORDER" | "COMBO";
 export type OfferApplicationMode = "AUTOMATIC" | "COUPON";
 
 export interface OfferBogoConfig {
@@ -297,6 +297,19 @@ export interface OfferEntityRef {
   name: string;
   slug?: string;
   price?: number;
+  isActive?: boolean;
+  isAvailable?: boolean;
+  hasVariants?: boolean;
+}
+
+export interface OfferComboItem {
+  product: string | OfferEntityRef;
+  quantity: number;
+}
+
+export interface OfferComboConfig {
+  items: OfferComboItem[];
+  comboPrice: number | null;
 }
 
 export interface AdminOffer {
@@ -313,6 +326,7 @@ export interface AdminOffer {
   maximumDiscount: number | null;
   maxApplicationsPerOrder: number;
   bogoConfig: OfferBogoConfig;
+  comboConfig?: OfferComboConfig;
   applicableProducts: (string | OfferEntityRef)[];
   applicableCategories: (string | OfferEntityRef)[];
   isFirstOrderOnly: boolean;
