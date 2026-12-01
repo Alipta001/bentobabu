@@ -24,10 +24,37 @@ const { generateOrderReceiptPdf } = require('../utils/receiptGenerator');
 const orderReceiptService = require('../utils/orderReceiptService');
 const receiptQueue = require('../utils/receiptQueue');
 
+const FREE_DELIVERY_THRESHOLD_PAISE = 10000; // ₹100
+
 /**
  * Class-based Controller for Checkout & Order Processing
  */
 class OrderController {
+  /**
+   * Computes authoritative delivery charge in paise using pre-discount itemTotalPaise.
+   * Orders at or above ₹100 (10000 paise) qualify for ₹0 free delivery; below ₹100
+   * uses the zone-specific fee, falling back to the global setting when enabled.
+   */
+  static computeDeliveryChargePaise({
+    itemTotalPaise,
+    chargeEnabledSetting,
+    chargeAmountSetting,
+    zone,
+  }) {
+    const isChargeEnabled = chargeEnabledSetting ? chargeEnabledSetting.value !== false : true;
+    if (!isChargeEnabled || itemTotalPaise >= FREE_DELIVERY_THRESHOLD_PAISE) {
+      return 0;
+    }
+
+    let adminDeliveryCharge = 0;
+    if (zone && typeof zone.deliveryCharge === 'number' && zone.deliveryCharge >= 0) {
+      adminDeliveryCharge = zone.deliveryCharge;
+    } else if (chargeAmountSetting && typeof chargeAmountSetting.value === 'number') {
+      adminDeliveryCharge = chargeAmountSetting.value;
+    }
+
+    return Math.round(Math.max(0, adminDeliveryCharge) * 100);
+  }
   /**
    * Resolves the Asia/Kolkata YYYY-MM-DD service date from a DeliverySlot document,
    * falling back to today's Kolkata date when no slot is provided.
@@ -342,20 +369,12 @@ class OrderController {
       const chargeEnabledSetting = settingsMap.get('DELIVERY_CHARGE_ENABLED');
       const chargeAmountSetting = settingsMap.get('DELIVERY_CHARGE_AMOUNT');
 
-      let adminDeliveryCharge = 0;
-      const isChargeEnabled = chargeEnabledSetting ? chargeEnabledSetting.value !== false : true;
-
-      if (isChargeEnabled) {
-        if (typeof zone.deliveryCharge === 'number' && zone.deliveryCharge >= 0) {
-          adminDeliveryCharge = zone.deliveryCharge;
-        } else if (chargeAmountSetting && typeof chargeAmountSetting.value === 'number') {
-          adminDeliveryCharge = chargeAmountSetting.value;
-        }
-        // If neither zone nor system setting specifies a charge, default to 0 (free delivery)
-        // so admin retains full control — no silent hardcoded charge.
-      }
-
-      const deliveryChargePaise = Math.round(adminDeliveryCharge * 100);
+      const deliveryChargePaise = OrderController.computeDeliveryChargePaise({
+        itemTotalPaise,
+        chargeEnabledSetting,
+        chargeAmountSetting,
+        zone,
+      });
 
       // 7. Evaluate Offers (Automatic + Promo Code Offers) and legacy Coupon (if provided)
       const offerEvalItems = itemSnapshots.map((s) => {
@@ -701,17 +720,6 @@ class OrderController {
       configuredMinOrder = minOrderSetting.value;
     }
 
-    let adminDeliveryCharge = 0;
-    const isChargeEnabled = chargeEnabledSetting ? chargeEnabledSetting.value !== false : true;
-    if (isChargeEnabled) {
-      if (typeof zone.deliveryCharge === 'number' && zone.deliveryCharge >= 0) {
-        adminDeliveryCharge = zone.deliveryCharge;
-      } else if (chargeAmountSetting && typeof chargeAmountSetting.value === 'number') {
-        adminDeliveryCharge = chargeAmountSetting.value;
-      }
-    }
-    const deliveryChargePaise = Math.round(adminDeliveryCharge * 100);
-
     // Validate cart and pre-warm daily inventory records before transaction starts
     // to prevent MongoDB snapshot isolation anomalies across transaction boundaries
     const preCart = await Cart.findOne({ user: req.user.id });
@@ -996,6 +1004,13 @@ class OrderController {
             );
           }
         }
+
+        const deliveryChargePaise = OrderController.computeDeliveryChargePaise({
+          itemTotalPaise,
+          chargeEnabledSetting,
+          chargeAmountSetting,
+          zone,
+        });
 
         // 6. Evaluate Offers (Automatic + Promo Code Offers) and atomically reserve legacy coupon (if applicable)
         const offerEvalItems = itemSnapshots.map((s) => {
