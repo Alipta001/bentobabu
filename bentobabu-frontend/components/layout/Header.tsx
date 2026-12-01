@@ -310,10 +310,13 @@ export function Header() {
             </Link>
 
             <Link
-              href="/#faq"
-              className="px-4 py-2 rounded-full text-xs font-semibold tracking-wide text-[#354B35] hover:bg-[#354B35]/8 hover:text-[#222922] transition-all"
+              href="/videos"
+              className={`px-4 py-2 rounded-full text-xs font-semibold tracking-wide transition-all ${pathname.startsWith("/videos")
+                ? "bg-[#354B35] text-[#F7F3EA] shadow-xs"
+                : "text-[#354B35] hover:bg-[#354B35]/8 hover:text-[#222922]"
+                }`}
             >
-              FAQ
+              Gallery
             </Link>
 
             <Link
@@ -415,14 +418,6 @@ export function Header() {
                       >
                         <MapPin className="w-4 h-4 text-[#8A9A86]" />
                         <span>Saved Addresses</span>
-                      </Link>
-                      <Link
-                        href="/videos"
-                        onClick={() => setAccountMenuOpen(false)}
-                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#222922] hover:bg-[#F7F3EA] hover:text-[#354B35] transition-colors"
-                      >
-                        <Video className="w-4 h-4 text-[#8A9A86]" />
-                        <span>Gallery</span>
                       </Link>
                       <Link
                         href="/support"
@@ -528,12 +523,15 @@ export function Header() {
               <span>Why Bento Babu</span>
             </Link>
             <Link
-              href="/#faq"
+              href="/videos"
               onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-[#354B35] hover:bg-[#354B35]/8 transition-colors"
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${pathname.startsWith("/videos")
+                ? "bg-[#354B35] text-[#F7F3EA]"
+                : "text-[#354B35] hover:bg-[#354B35]/8"
+                }`}
             >
-              <HelpCircle className="w-4 h-4" />
-              <span>FAQ & Delivery Info</span>
+              <Video className="w-4 h-4" />
+              <span>Gallery</span>
             </Link>
             <Link
               href="/support"
@@ -607,13 +605,6 @@ export function Header() {
                     className="p-2 text-center rounded-xl bg-white border border-[#E8E2D2] text-[11px] font-semibold text-[#354B35] hover:bg-[#F7F3EA]"
                   >
                     Addresses
-                  </Link>
-                  <Link
-                    href="/videos"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="p-2 text-center rounded-xl bg-white border border-[#E8E2D2] text-[11px] font-semibold text-[#354B35] hover:bg-[#F7F3EA]"
-                  >
-                    Gallery
                   </Link>
                   <Link
                     href="/support"
