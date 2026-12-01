@@ -20,6 +20,17 @@ const offerSchema = new mongoose.Schema(
       trim: true,
       maxlength: [300, 'Customer description cannot exceed 300 characters'],
     },
+    imageUrl: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: [500, 'Image URL cannot exceed 500 characters'],
+    },
+    isFeatured: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
     offerType: {
       type: String,
       enum: {
@@ -199,7 +210,7 @@ offerSchema.index(
   }
 );
 offerSchema.index({ isDeleted: 1, isActive: 1, applicationMode: 1, startDate: 1, expiryDate: 1 });
-offerSchema.index({ priority: -1, createdAt: 1 });
+offerSchema.index({ isFeatured: -1, priority: -1, createdAt: 1 });
 
 const Offer = mongoose.model('Offer', offerSchema);
 

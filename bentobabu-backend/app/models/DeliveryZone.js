@@ -25,6 +25,11 @@ const deliveryZoneSchema = new mongoose.Schema(
       min: [0, 'Delivery charge must be non-negative'],
       default: 30,
     },
+    freeDeliveryThreshold: {
+      type: Number,
+      min: [0, 'Free delivery threshold must be non-negative'],
+      default: 100,
+    },
     minimumOrderAmount: {
       type: Number,
       required: [true, 'Minimum order amount is required'],

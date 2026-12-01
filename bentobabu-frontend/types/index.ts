@@ -346,6 +346,8 @@ export interface PublicOffer {
   id: string;
   name: string;
   customerDescription: string;
+  imageUrl?: string;
+  isFeatured?: boolean;
   offerType: "PERCENTAGE" | "FLAT" | "BOGO" | "MIN_ORDER" | "FIRST_ORDER" | string;
   applicationMode: "AUTOMATIC" | "COUPON" | string;
   promoCode?: string | null;

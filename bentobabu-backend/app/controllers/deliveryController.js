@@ -62,6 +62,11 @@ class DeliveryController {
         effectiveMinOrder = minOrderSetting.value;
       }
 
+      const freeDeliveryThreshold =
+        typeof zone.freeDeliveryThreshold === 'number' && zone.freeDeliveryThreshold >= 0
+          ? zone.freeDeliveryThreshold
+          : 100;
+
       res.status(200).json({
         success: true,
         serviceable: true,
@@ -70,6 +75,7 @@ class DeliveryController {
           zoneName: zone.name,
           deliveryCharge: finalDeliveryCharge,
           deliveryFee: finalDeliveryCharge,
+          freeDeliveryThreshold,
           minimumOrderAmount: effectiveMinOrder,
           minimumOrderValue: effectiveMinOrder,
           estimatedDeliveryMinutes: zone.estimatedDeliveryMinutes,
@@ -79,6 +85,7 @@ class DeliveryController {
             pincode: cleanPin,
             deliveryCharge: finalDeliveryCharge,
             deliveryFee: finalDeliveryCharge,
+            freeDeliveryThreshold,
             minimumOrderAmount: effectiveMinOrder,
             minimumOrderValue: effectiveMinOrder,
             estimatedDeliveryMinutes: zone.estimatedDeliveryMinutes,

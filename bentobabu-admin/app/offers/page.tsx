@@ -18,6 +18,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { offerService } from "@/services/offerService";
+import { MediaImageUpload } from "@/components/media/MediaImageUpload";
 import { useAdminCategories, useAdminProducts } from "@/hooks/useAdminQueries";
 import { AdminOffer, OfferApplicationMode, OfferDashboardStats, OfferType } from "@/types";
 import { toast } from "sonner";
@@ -62,6 +63,8 @@ interface OfferFormState {
   name: string;
   internalDescription: string;
   customerDescription: string;
+  imageUrl: string;
+  isFeatured: boolean;
   offerType: OfferType;
   applicationMode: OfferApplicationMode;
   promoCode: string;
@@ -98,6 +101,8 @@ function createInitialForm(): OfferFormState {
     name: "",
     internalDescription: "",
     customerDescription: "",
+    imageUrl: "",
+    isFeatured: false,
     offerType: "PERCENTAGE",
     applicationMode: "AUTOMATIC",
     promoCode: "",
@@ -196,6 +201,8 @@ export default function OffersPage() {
       name: offer.name,
       internalDescription: offer.internalDescription || "",
       customerDescription: offer.customerDescription || "",
+      imageUrl: offer.imageUrl || "",
+      isFeatured: Boolean(offer.isFeatured),
       offerType: offer.offerType,
       applicationMode: offer.applicationMode,
       promoCode: offer.promoCode || "",
@@ -248,6 +255,8 @@ export default function OffersPage() {
         name: form.name.trim(),
         internalDescription: form.internalDescription.trim(),
         customerDescription: form.customerDescription.trim(),
+        imageUrl: form.imageUrl.trim(),
+        isFeatured: form.isFeatured,
         offerType: form.offerType,
         applicationMode: form.applicationMode,
         promoCode: form.promoCode.trim() ? form.promoCode.trim().toUpperCase() : null,
@@ -455,7 +464,14 @@ export default function OffersPage() {
                     return (
                       <tr key={offer.id} className="hover:bg-[#F7F3EA]/40">
                         <td className="py-3 px-4">
-                          <div className="font-semibold text-[#1E2B1E]">{offer.name}</div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-semibold text-[#1E2B1E]">{offer.name}</span>
+                            {offer.isFeatured && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#DFC89B]/40 text-[#755C2B] border border-[#B99A60]/40">
+                                Featured
+                              </span>
+                            )}
+                          </div>
                           <div className="text-xs text-[#626F62] flex items-center gap-2 mt-0.5">
                             <span>{offer.applicationMode === "COUPON" ? `Code: ${offer.promoCode}` : "Automatic"}</span>
                             <span>• Priority {offer.priority}</span>
@@ -871,6 +887,10 @@ export default function OffersPage() {
                   Visible to Customers
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={form.isFeatured} onChange={(e) => setForm({ ...form, isFeatured: e.target.checked })} />
+                  Featured Offer
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={form.isFirstOrderOnly} onChange={(e) => setForm({ ...form, isFirstOrderOnly: e.target.checked })} />
                   First Order Only
                 </label>
@@ -890,6 +910,58 @@ export default function OffersPage() {
                     </label>
                   </>
                 )}
+              </div>
+
+              {/* Offer Image & Customer Card Preview */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1">
+                <div>
+                  <MediaImageUpload
+                    key={editingOffer?.id || "new-offer"}
+                    label="Offer Banner Image (Optional)"
+                    folder="bentobabu/offers"
+                    initialImageUrl={form.imageUrl || undefined}
+                    maxFiles={1}
+                    onChange={(_, primaryUrl) =>
+                      setForm((prev) => ({ ...prev, imageUrl: primaryUrl || "" }))
+                    }
+                  />
+                </div>
+                <div className="rounded-2xl border border-[#E5DFC5] bg-[#FDFBF7] p-4 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-[#755C2B]">
+                      Customer Card Preview
+                    </span>
+                    {form.isFeatured && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#354B35] text-[#DFC89B] text-[10px] font-bold">
+                        Featured
+                      </span>
+                    )}
+                  </div>
+                  {form.imageUrl ? (
+                    <div className="h-24 w-full rounded-xl overflow-hidden bg-[#EDE8DE] border border-[#E5DFC5]">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={form.imageUrl}
+                        alt={form.name || "Offer preview"}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  ) : null}
+                  <div>
+                    <div className="font-serif text-base font-bold text-[#1E2B1E] truncate">
+                      {form.name.trim() || "Untitled Offer"}
+                    </div>
+                    <p className="text-xs text-[#626F62] line-clamp-2 mt-0.5">
+                      {form.customerDescription.trim() ||
+                        "Customer description will appear here."}
+                    </p>
+                  </div>
+                  <div className="text-[11px] font-semibold text-[#354B35]">
+                    {form.applicationMode === "COUPON" && form.promoCode.trim()
+                      ? `Code: ${form.promoCode.trim().toUpperCase()}`
+                      : "Applied automatically in cart"}
+                  </div>
+                </div>
               </div>
 
               <div className="flex justify-end gap-3 pt-2">
