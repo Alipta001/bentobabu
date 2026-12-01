@@ -300,7 +300,7 @@ test('getActivePublicOffers sorts featured first, excludes only inactive/deleted
 
   try {
     const res = createMockRes();
-    await OfferController.getActivePublicOffers({}, res, () => { });
+    await OfferController.getActivePublicOffers({}, res, () => {});
 
     assert.equal(res.statusCode, 200);
     assert.deepEqual(capturedSort, { isFeatured: -1, priority: -1, createdAt: 1 });

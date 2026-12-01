@@ -61,6 +61,7 @@ class AdminDeliveryController {
         name,
         pincodes,
         deliveryCharge = 30,
+        freeDeliveryThreshold = 100,
         minimumOrderAmount = 0,
         estimatedDeliveryMinutes = 35,
         isActive = true,
@@ -111,10 +112,19 @@ class AdminDeliveryController {
         }
       }
 
+      const numThreshold = Number(freeDeliveryThreshold);
+      if (isNaN(numThreshold) || numThreshold < 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'Free delivery threshold must be a non-negative number.',
+        });
+      }
+
       const zone = await DeliveryZone.create({
         name: name.trim(),
         pincodes: cleanPincodes,
         deliveryCharge: Math.max(0, Number(deliveryCharge) || 0),
+        freeDeliveryThreshold: Math.max(0, numThreshold),
         minimumOrderAmount: Math.max(0, Number(minimumOrderAmount) || 0),
         estimatedDeliveryMinutes: Math.max(1, Number(estimatedDeliveryMinutes) || 35),
         isActive: Boolean(isActive),
@@ -173,6 +183,7 @@ class AdminDeliveryController {
         name,
         pincodes,
         deliveryCharge,
+        freeDeliveryThreshold,
         minimumOrderAmount,
         estimatedDeliveryMinutes,
         isActive,
@@ -235,6 +246,16 @@ class AdminDeliveryController {
         }
       }
 
+      if (freeDeliveryThreshold !== undefined) {
+        const numThreshold = Number(freeDeliveryThreshold);
+        if (isNaN(numThreshold) || numThreshold < 0) {
+          return res.status(400).json({
+            success: false,
+            message: 'Free delivery threshold must be a non-negative number.',
+          });
+        }
+      }
+
       if (minimumOrderAmount !== undefined) {
         const numMin = Number(minimumOrderAmount);
         if (isNaN(numMin) || numMin < 0) {
@@ -278,6 +299,9 @@ class AdminDeliveryController {
       if (name !== undefined) zone.name = name.trim();
       if (pincodes !== undefined) zone.pincodes = cleanPincodes;
       if (deliveryCharge !== undefined) zone.deliveryCharge = Math.max(0, Number(deliveryCharge) || 0);
+      if (freeDeliveryThreshold !== undefined) {
+        zone.freeDeliveryThreshold = Math.max(0, Number(freeDeliveryThreshold));
+      }
       if (minimumOrderAmount !== undefined) zone.minimumOrderAmount = Math.max(0, Number(minimumOrderAmount) || 0);
       if (estimatedDeliveryMinutes !== undefined)
         zone.estimatedDeliveryMinutes = Math.max(1, Number(estimatedDeliveryMinutes) || 35);

@@ -317,6 +317,8 @@ export interface AdminOffer {
   name: string;
   internalDescription: string;
   customerDescription: string;
+  imageUrl?: string;
+  isFeatured?: boolean;
   offerType: OfferType;
   applicationMode: OfferApplicationMode;
   promoCode: string | null;
@@ -359,6 +361,7 @@ export interface DeliveryZone {
   pincode: string;
   areaName: string;
   deliveryFee: number;
+  freeDeliveryThreshold?: number;
   minOrderValue: number;
   estimatedMinutes: string;
   isServiceable: boolean;

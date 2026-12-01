@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { Offer, Product, Coupon, Order } = require('../models');
+const { Offer, Product, Category, Coupon, Order } = require('../models');
 const { OfferEngineService, buildConditionsSummary } = require('../services/offerEngineService');
 const { redisGet, redisSet, redisDelPattern } = require('../config/redis');
 
@@ -171,6 +171,28 @@ function buildPublicComboConfig(offer, comboProductMap = null) {
   };
 }
 
+async function validateOfferReferences(productIds, categoryIds) {
+  if (Array.isArray(productIds) && productIds.length > 0) {
+    const validProductCount = await Product.countDocuments({
+      _id: { $in: productIds },
+    });
+    if (validProductCount !== productIds.length) {
+      return 'One or more selected products do not exist';
+    }
+  }
+
+  if (Array.isArray(categoryIds) && categoryIds.length > 0) {
+    const validCategoryCount = await Category.countDocuments({
+      _id: { $in: categoryIds },
+    });
+    if (validCategoryCount !== categoryIds.length) {
+      return 'One or more selected categories do not exist';
+    }
+  }
+
+  return null;
+}
+
 function serializePublicOffer(offer, comboProductMap = null) {
   let publicComboConfig;
   if (offer.offerType === 'COMBO') {
@@ -184,6 +206,8 @@ function serializePublicOffer(offer, comboProductMap = null) {
     id: offer._id ? offer._id.toString() : offer.id,
     name: offer.name,
     customerDescription: offer.customerDescription || buildConditionsSummary(offer),
+    imageUrl: offer.imageUrl || '',
+    isFeatured: Boolean(offer.isFeatured),
     offerType: offer.offerType,
     applicationMode: offer.applicationMode,
     promoCode: offer.applicationMode === 'COUPON' ? offer.promoCode : null,
@@ -235,12 +259,33 @@ class OfferController {
         startDate: { $lte: now },
         expiryDate: { $gt: now },
       })
-        .sort({ priority: -1, createdAt: 1 })
+        .sort({ isFeatured: -1, priority: -1, createdAt: 1 })
         .lean();
 
       const usageEligible = offers.filter(
         (o) => o.usageLimit === null || o.usageLimit === undefined || o.usedCount < o.usageLimit
       );
+
+      const referencedProductIds = [
+        ...new Set(
+          usageEligible.flatMap((o) =>
+            Array.isArray(o.applicableProducts)
+              ? o.applicableProducts.map((id) => id.toString())
+              : []
+          )
+        ),
+      ];
+
+      let activeProductIdSet = null;
+      if (referencedProductIds.length > 0) {
+        const activeProducts = await Product.find({
+          _id: { $in: referencedProductIds },
+          isActive: { $ne: false },
+        })
+          .select('_id')
+          .lean();
+        activeProductIdSet = new Set(activeProducts.map((p) => p._id.toString()));
+      }
 
       const comboProductIds = [
         ...new Set(
@@ -267,6 +312,12 @@ class OfferController {
       }
 
       const eligible = usageEligible
+        .filter((o) => {
+          if (Array.isArray(o.applicableProducts) && o.applicableProducts.length > 0 && activeProductIdSet) {
+            return o.applicableProducts.some((id) => activeProductIdSet.has(id.toString()));
+          }
+          return true;
+        })
         .map((o) => serializePublicOffer(o, comboProductMap))
         .filter(Boolean);
 
@@ -586,6 +637,10 @@ class OfferController {
 
       const applicableProducts = sanitizeObjectIds(body.applicableProducts);
       const applicableCategories = sanitizeObjectIds(body.applicableCategories);
+      const refError = await validateOfferReferences(applicableProducts, applicableCategories);
+      if (refError) {
+        return res.status(400).json({ success: false, message: refError });
+      }
       const bogoSameProduct = body.bogoConfig?.sameProduct !== false;
       const rewardProducts = sanitizeObjectIds(body.bogoConfig?.rewardProducts);
       if (offerType === 'BOGO' && !bogoSameProduct) {
@@ -636,6 +691,8 @@ class OfferController {
         name: String(body.name).trim(),
         internalDescription: typeof body.internalDescription === 'string' ? body.internalDescription.trim() : '',
         customerDescription: typeof body.customerDescription === 'string' ? body.customerDescription.trim() : '',
+        imageUrl: typeof body.imageUrl === 'string' ? body.imageUrl.trim() : '',
+        isFeatured: Boolean(body.isFeatured),
         offerType,
         applicationMode,
         promoCode: normalizedCode,
@@ -658,8 +715,8 @@ class OfferController {
           maxRewardsPerOrder: Math.max(1, parseInt(body.bogoConfig?.maxRewardsPerOrder, 10) || 5),
         },
         comboConfig: validatedComboConfig,
-        applicableProducts: sanitizeObjectIds(body.applicableProducts),
-        applicableCategories: sanitizeObjectIds(body.applicableCategories),
+        applicableProducts,
+        applicableCategories,
         isFirstOrderOnly: Boolean(body.isFirstOrderOnly || offerType === 'FIRST_ORDER'),
         startDate,
         expiryDate,
@@ -776,8 +833,41 @@ class OfferController {
           maxRewardsPerOrder: Math.max(1, parseInt(body.bogoConfig.maxRewardsPerOrder, 10) || 5),
         };
       }
-      if (body.applicableProducts !== undefined) offer.applicableProducts = sanitizeObjectIds(body.applicableProducts);
-      if (body.applicableCategories !== undefined) offer.applicableCategories = sanitizeObjectIds(body.applicableCategories);
+      if (body.applicableProducts !== undefined || body.applicableCategories !== undefined) {
+        const existingProductSet = new Set(
+          (offer.applicableProducts || []).map((id) => id.toString())
+        );
+        const existingCategorySet = new Set(
+          (offer.applicableCategories || []).map((id) => id.toString())
+        );
+        const nextProducts =
+          body.applicableProducts !== undefined
+            ? sanitizeObjectIds(body.applicableProducts)
+            : undefined;
+        const nextCategories =
+          body.applicableCategories !== undefined
+            ? sanitizeObjectIds(body.applicableCategories)
+            : undefined;
+        const addedProducts = nextProducts
+          ? nextProducts.filter((id) => !existingProductSet.has(id))
+          : [];
+        const addedCategories = nextCategories
+          ? nextCategories.filter((id) => !existingCategorySet.has(id))
+          : [];
+
+        const refError = await validateOfferReferences(addedProducts, addedCategories);
+        if (refError) {
+          return res.status(400).json({ success: false, message: refError });
+        }
+        if (nextProducts !== undefined) offer.applicableProducts = nextProducts;
+        if (nextCategories !== undefined) offer.applicableCategories = nextCategories;
+      }
+      if (body.imageUrl !== undefined) {
+        offer.imageUrl = typeof body.imageUrl === 'string' ? body.imageUrl.trim() : '';
+      }
+      if (body.isFeatured !== undefined) {
+        offer.isFeatured = Boolean(body.isFeatured);
+      }
 
       if (offer.offerType === 'COMBO') {
         const comboSource = body.comboConfig !== undefined ? body.comboConfig : offer.comboConfig;
