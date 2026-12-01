@@ -140,6 +140,7 @@ export default function DeliveryZonesPage() {
   const [zonePincodes, setZonePincodes] = useState("");
   const [zoneName, setZoneName] = useState("");
   const [deliveryCharge, setDeliveryCharge] = useState<number>(30);
+  const [freeDeliveryThreshold, setFreeDeliveryThreshold] = useState<number>(100);
   const [minOrderValue, setMinOrderValue] = useState<number>(150);
   const [estimatedMinutes, setEstimatedMinutes] = useState<number>(35);
   const [zoneSubmitting, setZoneSubmitting] = useState(false);
@@ -149,6 +150,7 @@ export default function DeliveryZonesPage() {
   const [editZoneName, setEditZoneName] = useState("");
   const [editZonePincodes, setEditZonePincodes] = useState("");
   const [editDeliveryCharge, setEditDeliveryCharge] = useState<number>(30);
+  const [editFreeDeliveryThreshold, setEditFreeDeliveryThreshold] = useState<number>(100);
   const [editMinOrderValue, setEditMinOrderValue] = useState<number>(0);
   const [editEstimatedMinutes, setEditEstimatedMinutes] = useState<number>(35);
   const [editIsActive, setEditIsActive] = useState<boolean>(true);
@@ -238,6 +240,7 @@ export default function DeliveryZonesPage() {
         name: zoneName.trim(),
         pincodes: pins,
         deliveryCharge: Number(deliveryCharge),
+        freeDeliveryThreshold: Number(freeDeliveryThreshold),
         minimumOrderAmount: Number(minOrderValue),
         estimatedDeliveryMinutes: Number(estimatedMinutes),
       });
@@ -245,6 +248,7 @@ export default function DeliveryZonesPage() {
       setIsZoneModalOpen(false);
       setZoneName("");
       setZonePincodes("");
+      setFreeDeliveryThreshold(100);
       showToast("success", "Delivery zone created successfully.");
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : "Failed to create delivery zone");
@@ -259,6 +263,7 @@ export default function DeliveryZonesPage() {
     const pinStr = typeof zone.pincode === "string" ? zone.pincode : "";
     setEditZonePincodes(pinStr);
     setEditDeliveryCharge(zone.deliveryFee ?? 30);
+    setEditFreeDeliveryThreshold(zone.freeDeliveryThreshold ?? 100);
     setEditMinOrderValue(zone.minOrderValue ?? 0);
     const minutesNum = parseInt(String(zone.estimatedMinutes || "35"), 10) || 35;
     setEditEstimatedMinutes(minutesNum);
@@ -285,6 +290,7 @@ export default function DeliveryZonesPage() {
           name: editZoneName.trim(),
           pincodes: pins,
           deliveryCharge: Number(editDeliveryCharge),
+          freeDeliveryThreshold: Number(editFreeDeliveryThreshold),
           minimumOrderAmount: Number(editMinOrderValue),
           estimatedDeliveryMinutes: Number(editEstimatedMinutes),
           isActive: Boolean(editIsActive),
@@ -1526,7 +1532,7 @@ export default function DeliveryZonesPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-[#1E2B1E] mb-1">
                     Delivery Charge (₹)
@@ -1537,6 +1543,19 @@ export default function DeliveryZonesPage() {
                     required
                     value={deliveryCharge}
                     onChange={(e) => setDeliveryCharge(Number(e.target.value))}
+                    className="w-full px-3.5 py-2.5 bg-[#F9F7F1] border border-[#E5DFC5] rounded-xl text-xs focus:outline-none focus:border-[#354B35]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#1E2B1E] mb-1">
+                    Free Delivery Above (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    required
+                    value={freeDeliveryThreshold}
+                    onChange={(e) => setFreeDeliveryThreshold(Math.max(0, Number(e.target.value)))}
                     className="w-full px-3.5 py-2.5 bg-[#F9F7F1] border border-[#E5DFC5] rounded-xl text-xs focus:outline-none focus:border-[#354B35]"
                   />
                 </div>
@@ -1637,7 +1656,7 @@ export default function DeliveryZonesPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-[#1E2B1E] mb-1">
                     Delivery Charge (₹)
@@ -1648,6 +1667,19 @@ export default function DeliveryZonesPage() {
                     required
                     value={editDeliveryCharge}
                     onChange={(e) => setEditDeliveryCharge(Math.max(0, Number(e.target.value)))}
+                    className="w-full px-3.5 py-2.5 bg-[#F9F7F1] border border-[#E5DFC5] rounded-xl text-xs focus:outline-none focus:border-[#354B35]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#1E2B1E] mb-1">
+                    Free Delivery Above (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    required
+                    value={editFreeDeliveryThreshold}
+                    onChange={(e) => setEditFreeDeliveryThreshold(Math.max(0, Number(e.target.value)))}
                     className="w-full px-3.5 py-2.5 bg-[#F9F7F1] border border-[#E5DFC5] rounded-xl text-xs focus:outline-none focus:border-[#354B35]"
                   />
                 </div>

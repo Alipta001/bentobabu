@@ -347,6 +347,7 @@ export interface DeliveryZone {
   pincode: string;
   areaName: string;
   deliveryFee: number;
+  freeDeliveryThreshold?: number;
   minOrderValue: number;
   estimatedMinutes: string;
   isServiceable: boolean;

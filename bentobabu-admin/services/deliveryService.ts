@@ -8,6 +8,7 @@ export interface BackendDeliveryZone {
   name: string;
   pincodes: string[];
   deliveryCharge: number;
+  freeDeliveryThreshold?: number;
   minimumOrderAmount: number;
   estimatedDeliveryMinutes: number;
   isActive: boolean;
@@ -111,6 +112,7 @@ const mapZone = (z: BackendDeliveryZone): DeliveryZone => ({
   areaName: z.name,
   pincode: Array.isArray(z.pincodes) ? z.pincodes.join(", ") : "",
   deliveryFee: z.deliveryCharge ?? 30,
+  freeDeliveryThreshold: z.freeDeliveryThreshold ?? 100,
   minOrderValue: z.minimumOrderAmount ?? 0,
   estimatedMinutes: `${z.estimatedDeliveryMinutes ?? 35} mins`,
   isServiceable: z.isActive ?? true,
@@ -135,6 +137,7 @@ export const deliveryService = {
     name: string;
     pincodes: string[];
     deliveryCharge?: number;
+    freeDeliveryThreshold?: number;
     minimumOrderAmount?: number;
     estimatedDeliveryMinutes?: number;
     isActive?: boolean;
@@ -156,6 +159,7 @@ export const deliveryService = {
       name: string;
       pincodes: string[];
       deliveryCharge: number;
+      freeDeliveryThreshold: number;
       minimumOrderAmount: number;
       estimatedDeliveryMinutes: number;
       isActive: boolean;

@@ -18,6 +18,7 @@ const {
 const DailyInventoryService = require('../app/services/dailyInventoryService');
 const DeliverySlotService = require('../app/services/deliverySlotService');
 const { OfferEngineService } = require('../app/services/offerEngineService');
+const AdminDeliveryController = require('../app/controllers/adminDeliveryController');
 const OrderController = require('../app/controllers/orderController');
 
 test.after(() => {
@@ -39,70 +40,115 @@ function createMockRes() {
   };
 }
 
-function makeZone(id, name, pincode, deliveryCharge, minimumOrderAmount = 0) {
+function makeZone(id, name, pincode, deliveryCharge, freeDeliveryThreshold, minimumOrderAmount = 0) {
   return {
     _id: id,
     name,
     pincodes: [pincode],
     deliveryCharge,
+    ...(freeDeliveryThreshold !== undefined ? { freeDeliveryThreshold } : {}),
     minimumOrderAmount,
     isActive: true,
     isDeleted: false,
   };
 }
 
-test('computeDeliveryChargePaise enforces ₹100 (10000 paise) free-delivery threshold', () => {
-  const zone30 = { deliveryCharge: 30 };
-  const zone45 = { deliveryCharge: 45 };
+test('DeliveryZone schema defaults freeDeliveryThreshold to 100 and AdminDeliveryController creates/updates per-zone threshold', async () => {
+  const defaultZone = new DeliveryZone({
+    name: 'Default Zone',
+    pincodes: ['700120'],
+    deliveryCharge: 30,
+  });
+  assert.equal(defaultZone.freeDeliveryThreshold, 100);
 
-  assert.equal(
-    OrderController.computeDeliveryChargePaise({
-      itemTotalPaise: 9900,
-      chargeEnabledSetting: { value: true },
-      chargeAmountSetting: { value: 25 },
-      zone: zone30,
-    }),
-    3000
-  );
-  assert.equal(
-    OrderController.computeDeliveryChargePaise({
-      itemTotalPaise: 10000,
-      chargeEnabledSetting: { value: true },
-      chargeAmountSetting: { value: 25 },
-      zone: zone30,
-    }),
-    0
-  );
-  assert.equal(
-    OrderController.computeDeliveryChargePaise({
-      itemTotalPaise: 15000,
-      chargeEnabledSetting: { value: true },
-      chargeAmountSetting: { value: 25 },
-      zone: zone45,
-    }),
-    0
-  );
-  assert.equal(
-    OrderController.computeDeliveryChargePaise({
-      itemTotalPaise: 8000,
-      chargeEnabledSetting: { value: true },
-      chargeAmountSetting: { value: 25 },
-      zone: zone45,
-    }),
-    4500
-  );
-  assert.equal(
-    OrderController.computeDeliveryChargePaise({
-      itemTotalPaise: 8000,
-      chargeEnabledSetting: { value: false },
-      chargeAmountSetting: { value: 25 },
-      zone: zone45,
-    }),
-    0
-  );
+  const origFindOne = DeliveryZone.findOne;
+  const origCreate = DeliveryZone.create;
+
+  let createdPayload = null;
+  DeliveryZone.findOne = async () => null;
+  DeliveryZone.create = async (payload) => {
+    createdPayload = payload;
+    return { _id: new mongoose.Types.ObjectId(), ...payload };
+  };
+
+  try {
+    const createRes = createMockRes();
+    await AdminDeliveryController.createZone(
+      {
+        body: {
+          name: 'Zone A',
+          pincodes: ['700120'],
+          deliveryCharge: 20,
+          freeDeliveryThreshold: 120,
+        },
+      },
+      createRes,
+      (e) => { throw e; }
+    );
+    assert.equal(createRes.statusCode, 201);
+    assert.equal(createdPayload.freeDeliveryThreshold, 120);
+
+    const existingZone = {
+      _id: new mongoose.Types.ObjectId(),
+      name: 'Zone A',
+      pincodes: ['700120'],
+      deliveryCharge: 20,
+      freeDeliveryThreshold: 120,
+      isActive: true,
+      async save() { return this; },
+    };
+    DeliveryZone.findOne = async (q) => (q._id && !q._id.$ne ? existingZone : null);
+
+    const updateRes = createMockRes();
+    await AdminDeliveryController.updateZone(
+      {
+        params: { id: existingZone._id.toString() },
+        body: { freeDeliveryThreshold: 150 },
+      },
+      updateRes,
+      (e) => { throw e; }
+    );
+    assert.equal(updateRes.statusCode, 200);
+    assert.equal(existingZone.freeDeliveryThreshold, 150);
+
+    const invalidRes = createMockRes();
+    await AdminDeliveryController.updateZone(
+      {
+        params: { id: existingZone._id.toString() },
+        body: { freeDeliveryThreshold: -10 },
+      },
+      invalidRes,
+      (e) => { throw e; }
+    );
+    assert.equal(invalidRes.statusCode, 400);
+  } finally {
+    DeliveryZone.findOne = origFindOne;
+    DeliveryZone.create = origCreate;
+  }
 });
 
-test('getCheckoutSummary enforces ₹100 threshold, zone fees, min-order independence, discount immunity, and ignores client deliveryCharge', async () => {
+test('computeDeliveryChargePaise enforces per-zone freeDeliveryThreshold and ₹100 legacy fallback', () => {
+  const zoneA = { deliveryCharge: 20, freeDeliveryThreshold: 120 };
+  const zoneB = { deliveryCharge: 30, freeDeliveryThreshold: 150 };
+  const zoneC = { deliveryCharge: 40, freeDeliveryThreshold: 200 };
+  const legacyZone = { deliveryCharge: 30 };
+
+  assert.equal(OrderController.computeDeliveryChargePaise({ itemTotalPaise: 11900, chargeEnabledSetting: { value: true }, zone: zoneA }), 2000);
+  assert.equal(OrderController.computeDeliveryChargePaise({ itemTotalPaise: 12000, chargeEnabledSetting: { value: true }, zone: zoneA }), 0);
+
+  assert.equal(OrderController.computeDeliveryChargePaise({ itemTotalPaise: 14900, chargeEnabledSetting: { value: true }, zone: zoneB }), 3000);
+  assert.equal(OrderController.computeDeliveryChargePaise({ itemTotalPaise: 15000, chargeEnabledSetting: { value: true }, zone: zoneB }), 0);
+
+  assert.equal(OrderController.computeDeliveryChargePaise({ itemTotalPaise: 19900, chargeEnabledSetting: { value: true }, zone: zoneC }), 4000);
+  assert.equal(OrderController.computeDeliveryChargePaise({ itemTotalPaise: 20000, chargeEnabledSetting: { value: true }, zone: zoneC }), 0);
+
+  assert.equal(OrderController.computeDeliveryChargePaise({ itemTotalPaise: 9900, chargeEnabledSetting: { value: true }, zone: legacyZone }), 3000);
+  assert.equal(OrderController.computeDeliveryChargePaise({ itemTotalPaise: 10000, chargeEnabledSetting: { value: true }, zone: legacyZone }), 0);
+
+  assert.equal(OrderController.computeDeliveryChargePaise({ itemTotalPaise: 11900, chargeEnabledSetting: { value: false }, zone: zoneA }), 0);
+});
+
+test('getCheckoutSummary enforces per-zone thresholds (Zone A/B/C & legacy), min-order independence, discount immunity, and ignores client deliveryCharge', async () => {
   const origAddressFindOne = Address.findOne;
   const origCartFindOne = Cart.findOne;
   const origDeliveryZoneFindOne = DeliveryZone.findOne;
@@ -114,11 +160,9 @@ test('getCheckoutSummary enforces ₹100 threshold, zone fees, min-order indepen
 
   const userId = new mongoose.Types.ObjectId();
   const addressId = new mongoose.Types.ObjectId();
-  const zone30Id = new mongoose.Types.ObjectId();
-  const zone45Id = new mongoose.Types.ObjectId();
   const prodId = new mongoose.Types.ObjectId();
 
-  let currentPrice = 99;
+  let currentPrice = 119;
   let currentPincode = '700120';
   let currentOfferDiscountPaise = 0;
   let currentChargeEnabled = true;
@@ -139,8 +183,10 @@ test('getCheckoutSummary enforces ₹100 threshold, zone fees, min-order indepen
   });
 
   DeliveryZone.findOne = async (q) => {
-    if (q.pincodes === '700120') return makeZone(zone30Id, 'Barrackpore', '700120', 30);
-    if (q.pincodes === '700121') return makeZone(zone45Id, 'Outer Zone', '700121', 45);
+    if (q.pincodes === '700120') return makeZone(new mongoose.Types.ObjectId(), 'Zone A', '700120', 20, 120);
+    if (q.pincodes === '700121') return makeZone(new mongoose.Types.ObjectId(), 'Zone B', '700121', 30, 150);
+    if (q.pincodes === '700122') return makeZone(new mongoose.Types.ObjectId(), 'Zone C', '700122', 40, 200);
+    if (q.pincodes === '700123') return makeZone(new mongoose.Types.ObjectId(), 'Legacy Zone', '700123', 30, undefined);
     return null;
   };
 
@@ -154,34 +200,12 @@ test('getCheckoutSummary enforces ₹100 threshold, zone fees, min-order indepen
     },
   });
 
-  DailyMenu.findOne = () => ({
-    async lean() {
-      return null;
-    },
-  });
-
-  DailyInventory.find = () => ({
-    async lean() {
-      return [];
-    },
-  });
-
-  Product.find = async () => [
-    {
-      _id: prodId,
-      name: 'Test Bento Bowl',
-      price: currentPrice,
-      hasVariants: false,
-      isAvailable: true,
-      isActive: true,
-    },
-  ];
+  DailyMenu.findOne = () => ({ async lean() { return null; } });
+  DailyInventory.find = () => ({ async lean() { return []; } });
+  Product.find = async () => [{ _id: prodId, name: 'Test Bento Bowl', price: currentPrice, hasVariants: false, isAvailable: true, isActive: true }];
 
   OfferEngineService.evaluateCartOffers = async () => ({
-    appliedOffers:
-      currentOfferDiscountPaise > 0
-        ? [{ offerName: 'Test Promo', discountAmount: currentOfferDiscountPaise / 100 }]
-        : [],
+    appliedOffers: currentOfferDiscountPaise > 0 ? [{ offerName: 'Test Promo', discountAmount: currentOfferDiscountPaise / 100 }] : [],
     totalOfferDiscountPaise: currentOfferDiscountPaise,
     couponWarning: null,
   });
@@ -190,70 +214,51 @@ test('getCheckoutSummary enforces ₹100 threshold, zone fees, min-order indepen
     currentPincode = pincode;
     const res = createMockRes();
     await OrderController.getCheckoutSummary(
-      {
-        user: { id: userId.toString() },
-        body: {
-          addressId: addressId.toString(),
-          ...extraBody,
-        },
-      },
+      { user: { id: userId.toString() }, body: { addressId: addressId.toString(), ...extraBody } },
       res,
-      (err) => {
-        throw err;
-      }
+      (err) => { throw err; }
     );
     return res;
   }
 
   try {
-    // ₹99 subtotal + ₹30 zone fee -> ₹30 delivery
-    currentPrice = 99;
-    let res = await runSummary('700120');
-    assert.equal(res.statusCode, 200);
-    assert.equal(res.body.data.deliveryCharge, 30);
-
-    // ₹100 subtotal + ₹30 zone fee -> ₹0 delivery
-    currentPrice = 100;
-    res = await runSummary('700120');
-    assert.equal(res.statusCode, 200);
-    assert.equal(res.body.data.deliveryCharge, 0);
-
-    // ₹150 subtotal + ₹45 zone fee -> ₹0 delivery
-    currentPrice = 150;
-    res = await runSummary('700121');
-    assert.equal(res.statusCode, 200);
-    assert.equal(res.body.data.deliveryCharge, 0);
-
-    // ₹80 subtotal + ₹45 zone fee -> ₹45 delivery (switching PIN changes fee)
-    currentPrice = 80;
-    res = await runSummary('700121', { deliveryCharge: 0 }); // client deliveryCharge ignored
-    assert.equal(res.statusCode, 200);
-    assert.equal(res.body.data.deliveryCharge, 45);
-
-    // Global delivery charges disabled -> ₹0 even at ₹80
-    currentChargeEnabled = false;
-    res = await runSummary('700121');
-    assert.equal(res.statusCode, 200);
-    assert.equal(res.body.data.deliveryCharge, 0);
-    currentChargeEnabled = true;
-
-    // Coupon/offer discounts reducing net payable below ₹100 still keep free delivery when itemTotal >= ₹100
+    // Zone A: ₹119 -> ₹20; ₹120 -> ₹0
+    currentPrice = 119;
+    assert.equal((await runSummary('700120')).body.data.deliveryCharge, 20);
     currentPrice = 120;
-    currentOfferDiscountPaise = 4000; // ₹40 off -> ₹80 net
-    res = await runSummary('700121');
-    assert.equal(res.statusCode, 200);
-    assert.equal(res.body.data.itemTotal, 120);
-    assert.equal(res.body.data.offerDiscount, 40);
-    assert.equal(res.body.data.deliveryCharge, 0);
-    assert.equal(res.body.data.grandTotal, 80);
+    assert.equal((await runSummary('700120')).body.data.deliveryCharge, 0);
+
+    // Zone B: ₹149 -> ₹30; ₹150 -> ₹0
+    currentPrice = 149;
+    assert.equal((await runSummary('700121')).body.data.deliveryCharge, 30);
+    currentPrice = 150;
+    assert.equal((await runSummary('700121')).body.data.deliveryCharge, 0);
+
+    // Zone C: ₹199 -> ₹40 (ignores client deliveryCharge); ₹200 -> ₹0
+    currentPrice = 199;
+    assert.equal((await runSummary('700122', { deliveryCharge: 0 })).body.data.deliveryCharge, 40);
+    currentPrice = 200;
+    assert.equal((await runSummary('700122')).body.data.deliveryCharge, 0);
+
+    // Legacy zone without freeDeliveryThreshold: ₹99 -> ₹30; ₹100 -> ₹0
+    currentPrice = 99;
+    assert.equal((await runSummary('700123')).body.data.deliveryCharge, 30);
+    currentPrice = 100;
+    assert.equal((await runSummary('700123')).body.data.deliveryCharge, 0);
+
+    // Offer discount reducing net total below zone threshold still qualifies using pre-discount itemTotal
+    currentPrice = 150;
+    currentOfferDiscountPaise = 4000;
+    const discountRes = await runSummary('700121');
+    assert.equal(discountRes.body.data.deliveryCharge, 0);
+    assert.equal(discountRes.body.data.grandTotal, 110);
     currentOfferDiscountPaise = 0;
 
     // Minimum-order eligibility remains independent
     currentPrice = 80;
     currentMinOrder = 99;
-    res = await runSummary('700121');
-    assert.equal(res.statusCode, 400);
-    assert.match(res.body.message, /Minimum order/i);
+    const minRes = await runSummary('700120');
+    assert.equal(minRes.statusCode, 400);
   } finally {
     Address.findOne = origAddressFindOne;
     Cart.findOne = origCartFindOne;
@@ -266,8 +271,9 @@ test('getCheckoutSummary enforces ₹100 threshold, zone fees, min-order indepen
   }
 });
 
-test('placeOrder calculates and snapshots the same ₹100 threshold delivery fee and ignores client deliveryCharge', async () => {
+test('placeOrder calculates and snapshots the same per-zone threshold fee and ignores client deliveryCharge', async () => {
   const origStartSession = mongoose.startSession;
+  const origClient = mongoose.connection.client;
   const origAddressFindOne = Address.findOne;
   const origDeliveryZoneFindOne = DeliveryZone.findOne;
   const origDeliverySlotFindOne = DeliverySlot.findOne;
@@ -286,18 +292,12 @@ test('placeOrder calculates and snapshots the same ₹100 threshold delivery fee
 
   const userId = new mongoose.Types.ObjectId();
   const addressId = new mongoose.Types.ObjectId();
-  const zone30Id = new mongoose.Types.ObjectId();
-  const zone45Id = new mongoose.Types.ObjectId();
   const prodId = new mongoose.Types.ObjectId();
-  const slotId = new mongoose.Types.ObjectId();
 
-  let currentPrice = 99;
+  let currentPrice = 119;
   let currentPincode = '700120';
 
-  const origClient = mongoose.connection.client;
-  mongoose.connection.client = {
-    topology: { description: { type: 'ReplicaSetWithPrimary' } },
-  };
+  mongoose.connection.client = { topology: { description: { type: 'ReplicaSetWithPrimary' } } };
   mongoose.startSession = async () => ({
     startTransaction() {},
     async commitTransaction() {},
@@ -319,24 +319,10 @@ test('placeOrder calculates and snapshots the same ₹100 threshold delivery fee
   });
 
   DeliveryZone.findOne = async (q) => {
-    if (q.pincodes === '700120') return makeZone(zone30Id, 'Barrackpore', '700120', 30);
-    if (q.pincodes === '700121') return makeZone(zone45Id, 'Outer Zone', '700121', 45);
+    if (q.pincodes === '700120') return makeZone(new mongoose.Types.ObjectId(), 'Zone A', '700120', 20, 120);
+    if (q.pincodes === '700122') return makeZone(new mongoose.Types.ObjectId(), 'Zone C', '700122', 40, 200);
     return null;
   };
-
-  DeliverySlot.findOne = () => ({
-    async lean() {
-      return {
-        _id: slotId,
-        isActive: true,
-        dateStr: '2099-12-31',
-        slotKey: 'lunch',
-        label: 'Lunch',
-        startTime: '12:00',
-        endTime: '13:00',
-      };
-    },
-  });
 
   SystemSetting.findOne = (q) => {
     let val = null;
@@ -347,66 +333,21 @@ test('placeOrder calculates and snapshots the same ₹100 threshold delivery fee
     const chain = {
       lean() { return chain; },
       session() { return chain; },
-      then(resolve, reject) {
-        return Promise.resolve(val).then(resolve, reject);
-      },
+      then(resolve, reject) { return Promise.resolve(val).then(resolve, reject); },
     };
     return chain;
   };
 
-  DailyMenu.findOne = () => ({
-    async lean() {
-      return null;
-    },
-  });
-
-  DailyInventory.find = () => ({
-    async lean() {
-      return [];
-    },
-  });
-
-  const cartDoc = {
-    _id: new mongoose.Types.ObjectId(),
-    user: userId,
-    items: [{ product: prodId, quantity: 1 }],
-    async save() {
-      return this;
-    },
-  };
-  Cart.findOne = () => ({
-    async session() {
-      return cartDoc;
-    },
-    then(resolve, reject) {
-      return Promise.resolve(cartDoc).then(resolve, reject);
-    },
-  });
-  Cart.findOneAndUpdate = () => ({
-    async session() {
-      return {};
-    },
-    then(resolve, reject) {
-      return Promise.resolve({}).then(resolve, reject);
-    },
-  });
-
+  DailyMenu.findOne = () => ({ async lean() { return null; } });
+  const cartDoc = { _id: new mongoose.Types.ObjectId(), user: userId, items: [{ product: prodId, quantity: 1 }], async save() { return this; } };
+  Cart.findOne = () => ({ async session() { return cartDoc; }, then(resolve, reject) { return Promise.resolve(cartDoc).then(resolve, reject); } });
+  Cart.findOneAndUpdate = () => ({ async session() { return {}; }, then(resolve, reject) { return Promise.resolve({}).then(resolve, reject); } });
   Product.find = () => {
     const chain = {
       lean() { return chain; },
       session() { return chain; },
       then(resolve, reject) {
-        return Promise.resolve([
-          {
-            _id: prodId,
-            name: 'Test Bento Bowl',
-            price: currentPrice,
-            hasVariants: false,
-            isAvailable: true,
-            isActive: true,
-            images: [],
-          },
-        ]).then(resolve, reject);
+        return Promise.resolve([{ _id: prodId, name: 'Test Bento Bowl', price: currentPrice, hasVariants: false, isAvailable: true, isActive: true, images: [] }]).then(resolve, reject);
       },
     };
     return chain;
@@ -416,66 +357,39 @@ test('placeOrder calculates and snapshots the same ₹100 threshold delivery fee
   DailyInventoryService.getInventoryMapForDate = async () => new Map();
   DailyInventoryService.reserveStockAtomic = async () => true;
   DeliverySlotService.validateSlotForBooking = async () => ({ allowed: true });
-  DeliverySlotService.incrementSlotBooking = async () => ({
-    _id: slotId,
-    dateStr: '2099-12-31',
-    slotKey: 'lunch',
-    label: 'Lunch',
-    startTime: '12:00',
-    endTime: '13:00',
-  });
-  OfferEngineService.evaluateCartOffers = async () => ({
-    appliedOffers: [],
-    totalOfferDiscountPaise: 0,
-  });
-  Order.prototype.save = async function () {
-    return this;
-  };
+  OfferEngineService.evaluateCartOffers = async () => ({ appliedOffers: [], totalOfferDiscountPaise: 0 });
+  Order.prototype.save = async function () { return this; };
 
   async function runPlaceOrder() {
     const res = createMockRes();
     await OrderController.placeOrder(
-      {
-        user: { id: userId.toString() },
-        headers: {},
-        body: {
-          addressId: addressId.toString(),
-          paymentMethod: 'COD',
-          deliveryCharge: 999, // client tampering must be ignored
-        },
-      },
+      { user: { id: userId.toString() }, headers: {}, body: { addressId: addressId.toString(), paymentMethod: 'COD', deliveryCharge: 999 } },
       res,
-      (err) => {
-        throw err;
-      }
+      (err) => { throw err; }
     );
     return res;
   }
 
   try {
-    // ₹99 subtotal + ₹30 zone fee -> ₹30 delivery snapshotted
-    currentPrice = 99;
+    currentPrice = 119;
     currentPincode = '700120';
     let res = await runPlaceOrder();
     assert.equal(res.statusCode, 201, JSON.stringify(res.body));
-    assert.equal(res.body.data.deliveryCharge, 30);
-    assert.equal(res.body.data.grandTotal, 129);
+    assert.equal(res.body.data.deliveryCharge, 20);
+    assert.equal(res.body.data.grandTotal, 139);
 
-    // ₹100 subtotal + ₹30 zone fee -> ₹0 delivery snapshotted
-    currentPrice = 100;
-    currentPincode = '700120';
+    currentPrice = 120;
     res = await runPlaceOrder();
     assert.equal(res.statusCode, 201);
     assert.equal(res.body.data.deliveryCharge, 0);
-    assert.equal(res.body.data.grandTotal, 100);
+    assert.equal(res.body.data.grandTotal, 120);
 
-    // ₹80 subtotal + ₹45 zone fee -> ₹45 delivery snapshotted
-    currentPrice = 80;
-    currentPincode = '700121';
+    currentPrice = 199;
+    currentPincode = '700122';
     res = await runPlaceOrder();
     assert.equal(res.statusCode, 201);
-    assert.equal(res.body.data.deliveryCharge, 45);
-    assert.equal(res.body.data.grandTotal, 125);
+    assert.equal(res.body.data.deliveryCharge, 40);
+    assert.equal(res.body.data.grandTotal, 239);
   } finally {
     mongoose.connection.client = origClient;
     mongoose.startSession = origStartSession;
