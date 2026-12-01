@@ -1112,6 +1112,7 @@ class ProductController {
 
       await redisDelPattern('cache:products:*');
       await redisDelPattern('cache:admin:dashboard:*');
+      await redisDelPattern('cache:offers:*');
 
       res.status(200).json({
         success: true,
@@ -1159,6 +1160,7 @@ class ProductController {
 
       await redisDelPattern('cache:products:*');
       await redisDelPattern('cache:admin:dashboard:*');
+      await redisDelPattern('cache:offers:*');
 
       res.status(200).json({
         success: true,
@@ -1213,6 +1215,7 @@ class ProductController {
 
       await redisDelPattern('cache:products:*');
       await redisDelPattern('cache:admin:dashboard:*');
+      await redisDelPattern('cache:offers:*');
 
       res.status(200).json({
         success: true,
@@ -1269,6 +1272,7 @@ class ProductController {
 
       await redisDelPattern('cache:products:*');
       await redisDelPattern('cache:admin:dashboard:*');
+      await redisDelPattern('cache:offers:*');
 
       res.status(200).json({
         success: true,
@@ -1331,6 +1335,7 @@ class ProductController {
 
         await redisDelPattern('cache:products:*');
         await redisDelPattern('cache:admin:dashboard:*');
+        await redisDelPattern('cache:offers:*');
 
         return res.status(200).json({
           success: true,
@@ -1345,6 +1350,7 @@ class ProductController {
 
       await redisDelPattern('cache:products:*');
       await redisDelPattern('cache:admin:dashboard:*');
+      await redisDelPattern('cache:offers:*');
 
       res.status(200).json({
         success: true,

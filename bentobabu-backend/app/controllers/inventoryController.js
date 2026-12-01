@@ -521,9 +521,10 @@ class InventoryController {
 
       await product.save();
 
-      // Invalidate product catalog and admin dashboard caches
+      // Invalidate product catalog, admin dashboard, and public offers caches
       await redisDelPattern('cache:products:*');
       await redisDelPattern('cache:admin:dashboard:*');
+      await redisDelPattern('cache:offers:*');
 
       // Write append-only inventory log
       const log = await InventoryLog.create({
