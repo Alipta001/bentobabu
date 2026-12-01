@@ -38,6 +38,7 @@ import { cartService } from "@/services/cartService";
 import { orderService } from "@/services/orderService";
 import { paymentService } from "@/services/paymentService";
 import { DeliverySlotPicker } from "@/components/checkout/DeliverySlotPicker";
+import { getDeliveryThresholdNotice } from "@/utils/deliveryThresholdNotice";
 import { Address, DeliverySlot, CheckoutSummary } from "@/types";
 import { buildLoginUrl, buildRegisterUrl } from "@/lib/authRedirect";
 import {
@@ -406,6 +407,13 @@ export default function CheckoutPage() {
     (serviceability?.minimumOrderAmount ?? deliveryConfig?.minimumOrderValue ?? 0);
   const isBelowMinimum = minimumOrderValue > 0 && finalSubtotal < minimumOrderValue;
   const shortfall = isBelowMinimum ? minimumOrderValue - finalSubtotal : 0;
+
+  const deliveryThresholdNotice = getDeliveryThresholdNotice({
+    serviceable: serviceability?.serviceable,
+    deliveryFee: serviceability?.deliveryFee,
+    freeDeliveryThreshold: serviceability?.freeDeliveryThreshold,
+    itemSubtotal: finalSubtotal,
+  });
 
   // Save new address handler
   const handleSaveNewAddress = async (e: React.FormEvent) => {
@@ -1150,6 +1158,36 @@ export default function CheckoutPage() {
                         {finalDelivery === 0 ? "FREE" : `₹${finalDelivery}`}
                       </span>
                     </div>
+
+                    {deliveryThresholdNotice && (
+                      <div
+                        className={`mt-1.5 rounded-2xl border px-3.5 py-2.5 flex items-start gap-2.5 text-xs leading-relaxed ${
+                          deliveryThresholdNotice.unlocked
+                            ? "bg-emerald-50/80 border-emerald-200 text-emerald-900"
+                            : "bg-[#F7F3EA] border-[#E5DFC5] text-[#354B35]"
+                        }`}
+                      >
+                        {deliveryThresholdNotice.unlocked ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        ) : (
+                          <Truck className="w-4 h-4 text-[#8C713B] shrink-0 mt-0.5" />
+                        )}
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="font-semibold">
+                            {deliveryThresholdNotice.headline}
+                          </p>
+                          <p
+                            className={`text-[11px] ${
+                              deliveryThresholdNotice.unlocked
+                                ? "text-emerald-800/90"
+                                : "text-[#556154]"
+                            }`}
+                          >
+                            {deliveryThresholdNotice.description}
+                          </p>
+                        </div>
+                      </div>
+                    )}
 
                     {finalTax > 0 && (
                       <div className="flex justify-between">
