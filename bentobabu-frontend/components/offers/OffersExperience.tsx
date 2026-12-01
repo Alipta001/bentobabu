@@ -12,18 +12,21 @@ import {
   Leaf,
   Sparkles,
   Tag,
-  UtensilsCrossed,
 } from "lucide-react";
 import type { Category, Product, PublicOffer } from "@/types";
+import { INITIAL_PRODUCTS } from "@/lib/data/products";
 import { getOfferBadgeLabel } from "@/services/offerService";
+import { getCanonicalImageKey } from "@/services/productService";
 import { ProductCard } from "@/components/product/ProductCard";
 import { getOptimizedImageUrl, isCloudinaryUrl } from "@/utils/mediaUrl";
+
+const HOMEPAGE_HERO_IMAGE_KEY = "photo-1546069901-ba9599a7e63c";
 
 interface OffersExperienceProps {
   offers: PublicOffer[];
   products: Product[];
   categories: Category[];
-  heroImages: string[];
+  heroImages?: string[];
 }
 
 type OfferFilter = "ALL" | "AUTOMATIC" | "COUPON";
@@ -76,6 +79,9 @@ export function OffersExperience({
 }: OffersExperienceProps) {
   const [activeFilter, setActiveFilter] = useState<OfferFilter>("ALL");
   const [copiedOfferId, setCopiedOfferId] = useState<string | null>(null);
+  const [failedImageKeys, setFailedImageKeys] = useState<Record<string, true>>(
+    {}
+  );
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   // Trigger scroll-reveal animations naturally as elements enter the viewport
@@ -219,9 +225,29 @@ export function OffersExperience({
     }
   };
 
-  const primaryHeroImage = heroImages[0];
-  const secondaryHeroImage = heroImages[1];
-  const tertiaryHeroImage = heroImages[2];
+  const primaryHeroImage = heroImages?.[0];
+  const secondaryHeroImage = heroImages?.[1];
+
+  // Derive 6-8 distinct, active & available BentoBabu menu dishes for the orbital showcase
+  const orbitalDishes = useMemo(() => {
+    const source = products.length > 0 ? products : INITIAL_PRODUCTS;
+    const seen = new Set<string>();
+    const selected: Product[] = [];
+
+    for (const item of source) {
+      if (item.isAvailable === false) continue;
+      if (!item.imageUrl || item.imageUrl.includes(HOMEPAGE_HERO_IMAGE_KEY)) {
+        continue;
+      }
+      const key = getCanonicalImageKey(item.imageUrl);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      selected.push(item);
+      if (selected.length === 8) break;
+    }
+
+    return selected;
+  }, [products]);
 
   return (
     <div ref={rootRef} className="bg-[#F7F3EA] text-[#222922]">
@@ -316,98 +342,114 @@ export function OffersExperience({
               </div>
             </div>
 
-            {/* Distinctive Asymmetric Layered Food Composition */}
-            <div className="lg:col-span-6 relative">
-              <div className="relative mx-auto max-w-lg lg:max-w-none lg:pl-6">
-                {/* Offset decorative gold frame behind main image */}
+            {/* Dynamic Orbital Menu-Item Showcase */}
+            <div className="lg:col-span-6 relative flex items-center justify-center pt-4 lg:pt-0">
+              <div
+                style={staggerStyle(220)}
+                className="bb-animate-fade-up relative w-[290px] h-[290px] sm:w-[390px] sm:h-[390px] lg:w-[440px] lg:h-[440px] mx-auto select-none"
+                aria-label="Rotating showcase of fresh BentoBabu menu dishes"
+              >
+                {/* Soft forest-green & muted-gold radial depth */}
                 <div
                   aria-hidden="true"
-                  className="hidden sm:block absolute -top-4 -right-3 w-[88%] h-[92%] rounded-[2rem] border border-[#DFC89B]/30 pointer-events-none"
+                  className="pointer-events-none absolute inset-6 rounded-full bg-radial from-[#DFC89B]/18 via-[#2B432B]/40 to-transparent blur-2xl"
                 />
 
-                {/* Primary Curated Dining Image with Reveal Mask */}
-                <div className="bb-animate-hero-reveal relative aspect-[16/13] sm:aspect-[5/4] rounded-[2rem] overflow-hidden border border-[#DFC89B]/35 shadow-2xl shadow-black/40 bg-[#1F301F] group">
-                  {primaryHeroImage ? (
-                    <Image
-                      src={getOptimizedImageUrl(primaryHeroImage, "card")}
-                      alt="BentoBabu curated healthy meal spread"
-                      fill
-                      priority
-                      unoptimized={!isCloudinaryUrl(primaryHeroImage)}
-                      sizes="(max-width: 1024px) 100vw, 48vw"
-                      className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center bg-[#2B432B]">
-                      <UtensilsCrossed className="w-14 h-14 text-[#DFC89B]/50" />
-                    </div>
-                  )}
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-0 bg-gradient-to-t from-[#162316]/80 via-[#162316]/15 to-transparent"
-                  />
+                {/* Concentric orbital guide rings */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-6 sm:inset-8 rounded-full border border-[#DFC89B]/25"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-16 sm:inset-20 rounded-full border border-dashed border-[#DFC89B]/20"
+                />
 
-                  <div className="z-20 pointer-events-none absolute bottom-4 left-4 right-4 sm:bottom-5 sm:left-5 sm:right-5 sm:pl-36 flex items-end justify-start sm:justify-end">
-                    <div className="pointer-events-auto rounded-2xl bg-[#FDFBF7]/96 backdrop-blur-md px-4 py-3 border border-[#E5DFC5] shadow-md max-w-full">
-                      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#755C2B]">
-                        Curated Dining
-                      </p>
-                      <p className="font-serif text-sm sm:text-base font-bold text-[#222922]">
-                        Wholesome Combos, Crafted Fresh
-                      </p>
+                {/* Restrained BentoBabu Brand Centerpiece */}
+                <div className="absolute inset-0 flex items-center justify-center z-10 pointer-events-none">
+                  <div className="w-24 h-24 sm:w-28 sm:h-28 lg:w-32 lg:h-32 rounded-full bg-[#FDFBF7]/95 backdrop-blur-md border border-[#DFC89B]/60 shadow-2xl shadow-black/35 flex flex-col items-center justify-center p-3 text-center">
+                    <div className="relative w-11 h-11 sm:w-12 sm:h-12 lg:w-14 lg:h-14">
+                      <Image
+                        src="/bentobabu_logo.png"
+                        alt="BentoBabu"
+                        fill
+                        sizes="56px"
+                        className="object-contain"
+                      />
                     </div>
+                    <span className="mt-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.16em] text-[#755C2B]">
+                      Fresh Daily
+                    </span>
                   </div>
                 </div>
 
-                {/* Floating Secondary Dish Frame */}
-                {secondaryHeroImage && (
-                  <div
-                    style={staggerStyle(420)}
-                    className="bb-animate-fade-up hidden sm:block z-10 absolute -bottom-6 -left-3 lg:-left-2 w-28 h-28 md:w-32 md:h-32 rounded-2xl overflow-hidden border-2 border-[#DFC89B]/80 shadow-xl bg-[#243724]"
-                  >
-                    <div className="relative w-full h-full bb-animate-float-slow">
-                      <Image
-                        src={getOptimizedImageUrl(
-                          secondaryHeroImage,
-                          "thumbnail"
-                        )}
-                        alt="Fresh protein bowl from BentoBabu"
-                        fill
-                        unoptimized={!isCloudinaryUrl(secondaryHeroImage)}
-                        sizes="144px"
-                        className="object-cover"
-                      />
-                    </div>
-                  </div>
-                )}
+                {/* Continuously Rotating Orbital Ring */}
+                {orbitalDishes.length > 0 && (
+                  <div className="absolute inset-0 bb-orbit-spin">
+                    {orbitalDishes.map((dish, index) => {
+                      const angleDeg =
+                        (360 / orbitalDishes.length) * index;
+                      const isPrimaryNode = index % 2 === 0;
+                      const dishKey = dish.id || dish._id || dish.slug;
+                      const imgSrc = failedImageKeys[dishKey]
+                        ? "/images/placeholder.png"
+                        : getOptimizedImageUrl(dish.imageUrl, "thumbnail");
 
-                {/* Floating Tertiary Dish Pill */}
-                {tertiaryHeroImage && (
-                  <div
-                    style={staggerStyle(520)}
-                    className="bb-animate-fade-up hidden md:flex items-center gap-3 absolute -top-5 right-4 rounded-2xl bg-[#FDFBF7]/95 backdrop-blur-md p-2 pr-4 border border-[#E5DFC5] shadow-lg"
-                  >
-                    <div className="relative w-11 h-11 rounded-xl overflow-hidden shrink-0 bg-[#EDE8DE]">
-                      <Image
-                        src={getOptimizedImageUrl(
-                          tertiaryHeroImage,
-                          "thumbnail"
-                        )}
-                        alt="Fresh wholesome fruits and superfood bowl"
-                        fill
-                        unoptimized={!isCloudinaryUrl(tertiaryHeroImage)}
-                        sizes="44px"
-                        className="object-cover object-center"
-                      />
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#755C2B]">
-                        Small-Batch Kitchen
-                      </p>
-                      <p className="text-xs font-bold text-[#222922]">
-                        Balanced Nutrition
-                      </p>
-                    </div>
+                      return (
+                        <div
+                          key={dishKey}
+                          style={{
+                            transform: `rotate(${angleDeg}deg)`,
+                          }}
+                          className="absolute inset-0 pointer-events-none"
+                        >
+                          <div className="absolute top-0 left-1/2 -translate-x-1/2 pointer-events-auto">
+                            {/* Counter-rotation keeps every food photo upright */}
+                            <div className="bb-orbit-counter-spin">
+                              <div
+                                style={{
+                                  transform: `rotate(${-angleDeg}deg)`,
+                                }}
+                              >
+                                <Link
+                                  href={`/product/${dish.slug}`}
+                                  title={dish.name}
+                                  aria-label={dish.name}
+                                  className={`group relative block rounded-full overflow-hidden border border-[#DFC89B]/65 bg-[#1F301F] shadow-xl shadow-black/40 transition-transform duration-300 hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDFBF7] ${
+                                    isPrimaryNode
+                                      ? "w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24"
+                                      : "w-14 h-14 sm:w-[4.5rem] sm:h-[4.5rem] lg:w-20 lg:h-20"
+                                  }`}
+                                >
+                                  <Image
+                                    src={imgSrc}
+                                    alt={dish.name}
+                                    fill
+                                    unoptimized={
+                                      failedImageKeys[dishKey] ||
+                                      !isCloudinaryUrl(dish.imageUrl)
+                                    }
+                                    sizes="(max-width: 640px) 64px, (max-width: 1024px) 80px, 96px"
+                                    onError={() =>
+                                      setFailedImageKeys((prev) =>
+                                        prev[dishKey]
+                                          ? prev
+                                          : { ...prev, [dishKey]: true }
+                                      )
+                                    }
+                                    className="object-cover object-center transition-transform duration-500 group-hover:scale-105"
+                                  />
+                                  <span
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute inset-0 rounded-full ring-1 ring-inset ring-white/20"
+                                  />
+                                </Link>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
