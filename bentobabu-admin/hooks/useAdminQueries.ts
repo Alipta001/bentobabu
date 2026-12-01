@@ -685,6 +685,7 @@ export function useCreateDeliveryZone() {
       name: string;
       pincodes: string[];
       deliveryCharge?: number;
+      freeDeliveryThreshold?: number;
       minimumOrderAmount?: number;
       estimatedDeliveryMinutes?: number;
     }) => deliveryService.createZone(data),
@@ -706,6 +707,7 @@ export function useUpdateDeliveryZone() {
         name?: string;
         pincodes?: string[];
         deliveryCharge?: number;
+        freeDeliveryThreshold?: number;
         minimumOrderAmount?: number;
         estimatedDeliveryMinutes?: number;
         isActive?: boolean;

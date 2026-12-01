@@ -24,7 +24,7 @@ const { generateOrderReceiptPdf } = require('../utils/receiptGenerator');
 const orderReceiptService = require('../utils/orderReceiptService');
 const receiptQueue = require('../utils/receiptQueue');
 
-const FREE_DELIVERY_THRESHOLD_PAISE = 10000; // ₹100
+const DEFAULT_FREE_DELIVERY_THRESHOLD = 100; // ₹100
 
 /**
  * Class-based Controller for Checkout & Order Processing
@@ -32,8 +32,9 @@ const FREE_DELIVERY_THRESHOLD_PAISE = 10000; // ₹100
 class OrderController {
   /**
    * Computes authoritative delivery charge in paise using pre-discount itemTotalPaise.
-   * Orders at or above ₹100 (10000 paise) qualify for ₹0 free delivery; below ₹100
-   * uses the zone-specific fee, falling back to the global setting when enabled.
+   * Orders at or above the selected zone's freeDeliveryThreshold (default ₹100)
+   * qualify for ₹0 free delivery; below the threshold uses the zone-specific fee,
+   * falling back to the global setting when enabled.
    */
   static computeDeliveryChargePaise({
     itemTotalPaise,
@@ -42,7 +43,13 @@ class OrderController {
     zone,
   }) {
     const isChargeEnabled = chargeEnabledSetting ? chargeEnabledSetting.value !== false : true;
-    if (!isChargeEnabled || itemTotalPaise >= FREE_DELIVERY_THRESHOLD_PAISE) {
+    const zoneThresholdRupees =
+      zone && typeof zone.freeDeliveryThreshold === 'number' && zone.freeDeliveryThreshold >= 0
+        ? zone.freeDeliveryThreshold
+        : DEFAULT_FREE_DELIVERY_THRESHOLD;
+    const thresholdPaise = Math.round(zoneThresholdRupees * 100);
+
+    if (!isChargeEnabled || itemTotalPaise >= thresholdPaise) {
       return 0;
     }
 

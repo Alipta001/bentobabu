@@ -387,8 +387,9 @@ export default function CheckoutPage() {
         )
       : appliedCoupon.discountValue
     : 0;
+  const zoneFreeThreshold = serviceability?.freeDeliveryThreshold ?? 100;
   const clientDelivery =
-    clientSubtotal >= 100 ? 0 : (serviceability?.deliveryFee ?? 0);
+    clientSubtotal >= zoneFreeThreshold ? 0 : (serviceability?.deliveryFee ?? 0);
   const clientTax = 0; // Food standard or included
   const clientTotal = Math.max(0, clientSubtotal - clientDiscount + clientDelivery + clientTax);
 
