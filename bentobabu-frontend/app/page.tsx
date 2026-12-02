@@ -18,7 +18,6 @@ import { CategoryCard } from "@/components/category/CategoryCard";
 import { VideoCard } from "@/components/video/VideoCard";
 import { FaqAccordion } from "@/components/home/FaqAccordion";
 import { ReviewCarousel, HomeReviewItem } from "@/components/home/ReviewCarousel";
-import { NewsletterForm } from "@/components/home/NewsletterForm";
 import { SignatureWelcomeOverlay } from "@/components/home/SignatureWelcomeOverlay";
 import { ComboOffersSection } from "@/components/home/ComboOffersSection";
 import { BrandConfig, brandConfig } from "@/config/brand";
@@ -669,24 +668,6 @@ export default async function HomePage() {
             </div>
 
             <FaqAccordion faqs={faqs} />
-          </div>
-        </section>
-
-        {/* 8. Newsletter Section */}
-        <section className="py-16 bg-[#EDE8DE] border-t border-[#E5DFC5]">
-          <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-4">
-            <span className="text-xs uppercase font-bold tracking-widest text-[#755C2B]">
-              Stay Nourished
-            </span>
-            <h2 className="font-serif text-3xl font-bold text-[#243324]">
-              Weekly Nutrition Tips & Exclusive Chef Specials
-            </h2>
-            <p className="text-xs sm:text-sm text-[#4A584A] max-w-xl mx-auto">
-              Join 12,000+ mindful eaters in Bengaluru receiving seasonal fruit updates,
-              special discounts, and nutritionist recommendations.
-            </p>
-
-            <NewsletterForm />
           </div>
         </section>
       </main>
