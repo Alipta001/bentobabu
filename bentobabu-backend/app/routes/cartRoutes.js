@@ -9,6 +9,7 @@ router.use(authenticate);
 
 router.get('/', CartController.getCart);
 router.post('/merge', CartController.mergeCart);
+router.post('/items/bulk', CartController.addItemsBulk);
 router.post('/items', CartController.addItem);
 router.patch('/items/:productId', CartController.updateItemQuantity);
 router.delete('/items/:productId', CartController.removeItem);

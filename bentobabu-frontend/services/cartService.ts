@@ -115,6 +115,20 @@ export const cartService = {
   },
 
   /**
+   * Atomically add multiple non-variant products to customer cart (/cart/items/bulk).
+   * Propagates HTTP errors so callers never treat partial/failed operations as success.
+   */
+  async addItemsBulk(
+    items: Array<{ productId: string; quantity: number }>
+  ): Promise<{ items: CartItem[]; itemTotal: number }> {
+    const response = await apiClient.post<
+      ApiResponse<{ cart: BackendCartResponse }> | { cart: BackendCartResponse }
+    >(API_ENDPOINTS.CART.ADD_ITEMS_BULK, { items });
+
+    return parseCartData(response.data);
+  },
+
+  /**
    * Update quantity of item in customer cart (/cart/items/:productId)
    */
   async updateQuantity(productId: string, quantity: number, variantId?: string | null): Promise<{ items: CartItem[]; itemTotal: number }> {

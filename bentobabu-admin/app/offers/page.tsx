@@ -53,10 +53,18 @@ function formatDiscountLabel(offer: AdminOffer): string {
     const getQty = offer.bogoConfig?.getQuantity || 1;
     return `Buy ${buyQty} Get ${getQty} Free`;
   }
+  if (offer.offerType === "COMBO") {
+    return `Combo at ₹${offer.comboConfig?.comboPrice ?? 0}`;
+  }
   if (offer.discountValueType === "FLAT" || offer.offerType === "FLAT") {
     return `₹${offer.discountValue} OFF`;
   }
   return `${offer.discountValue}% OFF${offer.maximumDiscount ? ` (up to ₹${offer.maximumDiscount})` : ""}`;
+}
+
+interface ComboFormItem {
+  productId: string;
+  quantity: number;
 }
 
 interface OfferFormState {
@@ -79,6 +87,8 @@ interface OfferFormState {
   rewardProducts: string[];
   allowMultipleRewards: boolean;
   maxRewardsPerOrder: number;
+  comboItems: ComboFormItem[];
+  comboPrice: string;
   applicableProducts: string[];
   applicableCategories: string[];
   isFirstOrderOnly: boolean;
@@ -117,6 +127,8 @@ function createInitialForm(): OfferFormState {
     rewardProducts: [],
     allowMultipleRewards: true,
     maxRewardsPerOrder: 5,
+    comboItems: [],
+    comboPrice: "",
     applicableProducts: [],
     applicableCategories: [],
     isFirstOrderOnly: false,
@@ -156,9 +168,55 @@ export default function OffersPage() {
   const [viewingOffer, setViewingOffer] = useState<AdminOffer | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [form, setForm] = useState<OfferFormState>(createInitialForm);
+  const [comboProductToAdd, setComboProductToAdd] = useState("");
 
   const { data: products = [] } = useAdminProducts({});
   const { data: categories = [] } = useAdminCategories();
+
+  const eligibleComboProducts = products.filter(
+    (p) => p.isActive !== false && p.isAvailable !== false && !p.hasVariants
+  );
+
+  const resolveComboProductInfo = (productId: string) => {
+    const fromCatalog = products.find((p) => p.id === productId);
+    if (fromCatalog) {
+      return {
+        name: fromCatalog.name,
+        price: Number(fromCatalog.price) || 0,
+        hasVariants: Boolean(fromCatalog.hasVariants),
+      };
+    }
+    const fromOffer = editingOffer?.comboConfig?.items?.find((it) => {
+      const pid = typeof it.product === "string" ? it.product : it.product?.id || it.product?._id || "";
+      return pid === productId;
+    });
+    if (fromOffer && typeof fromOffer.product === "object") {
+      return {
+        name: fromOffer.product.name,
+        price: Number(fromOffer.product.price) || 0,
+        hasVariants: Boolean(fromOffer.product.hasVariants),
+      };
+    }
+    return { name: productId, price: 0, hasVariants: false };
+  };
+
+  const comboOriginalPaise = form.comboItems.reduce((sum, item) => {
+    const info = resolveComboProductInfo(item.productId);
+    const unitPaise = Math.round(info.price * 100);
+    return sum + Math.max(0, unitPaise) * Math.max(0, item.quantity);
+  }, 0);
+  const comboPriceInput = form.comboPrice.trim();
+  const comboPriceParsed = comboPriceInput === "" ? null : Number(comboPriceInput);
+  const comboPricePaise =
+    comboPriceParsed !== null && Number.isFinite(comboPriceParsed) && comboPriceParsed >= 0
+      ? Math.round(comboPriceParsed * 100)
+      : null;
+  const comboSavingsPaise =
+    comboPricePaise !== null && comboOriginalPaise > 0 ? comboOriginalPaise - comboPricePaise : 0;
+  const comboDiscountPercent =
+    comboOriginalPaise > 0 && comboSavingsPaise > 0
+      ? Math.round((comboSavingsPaise / comboOriginalPaise) * 100)
+      : 0;
 
   const loadOffers = useCallback(async () => {
     setIsLoading(true);
@@ -192,11 +250,13 @@ export default function OffersPage() {
   const openCreateModal = () => {
     setEditingOffer(null);
     setForm(createInitialForm());
+    setComboProductToAdd("");
     setIsModalOpen(true);
   };
 
   const openEditModal = (offer: AdminOffer) => {
     setEditingOffer(offer);
+    setComboProductToAdd("");
     setForm({
       name: offer.name,
       internalDescription: offer.internalDescription || "",
@@ -217,6 +277,16 @@ export default function OffersPage() {
       rewardProducts: (offer.bogoConfig?.rewardProducts || []).map((id) => String(id)),
       allowMultipleRewards: offer.bogoConfig?.allowMultipleRewards !== false,
       maxRewardsPerOrder: offer.bogoConfig?.maxRewardsPerOrder || 5,
+      comboItems: (offer.comboConfig?.items || [])
+        .map((it) => ({
+          productId: typeof it.product === "string" ? it.product : it.product?.id || it.product?._id || "",
+          quantity: Number(it.quantity) || 1,
+        }))
+        .filter((it) => Boolean(it.productId)),
+      comboPrice:
+        offer.comboConfig?.comboPrice !== null && offer.comboConfig?.comboPrice !== undefined
+          ? String(offer.comboConfig.comboPrice)
+          : "",
       applicableProducts: (offer.applicableProducts || []).map((p) => (typeof p === "string" ? p : p.id || p._id || "")).filter(Boolean),
       applicableCategories: (offer.applicableCategories || []).map((c) => (typeof c === "string" ? c : c.id || c._id || "")).filter(Boolean),
       isFirstOrderOnly: Boolean(offer.isFirstOrderOnly),
@@ -249,6 +319,38 @@ export default function OffersPage() {
       return;
     }
 
+    if (form.offerType === "COMBO") {
+      if (form.comboItems.length < 2) {
+        toast.error("Please add at least 2 distinct products to the combo");
+        return;
+      }
+      const seen = new Set<string>();
+      for (const item of form.comboItems) {
+        if (!item.productId || seen.has(item.productId)) {
+          toast.error("Combo products must be unique");
+          return;
+        }
+        seen.add(item.productId);
+        if (!Number.isInteger(item.quantity) || item.quantity < 1) {
+          toast.error("Combo product quantities must be positive integers");
+          return;
+        }
+        const info = resolveComboProductInfo(item.productId);
+        if (info.hasVariants) {
+          toast.error(`"${info.name}" has variants and cannot be used in a combo`);
+          return;
+        }
+      }
+      if (comboPricePaise === null) {
+        toast.error("Please enter a valid non-negative combo selling price");
+        return;
+      }
+      if (comboOriginalPaise > 0 && comboPricePaise >= comboOriginalPaise) {
+        toast.error("Combo selling price must be less than the combined individual price");
+        return;
+      }
+    }
+
     setIsSaving(true);
     try {
       const payload = {
@@ -261,7 +363,7 @@ export default function OffersPage() {
         applicationMode: form.applicationMode,
         promoCode: form.promoCode.trim() ? form.promoCode.trim().toUpperCase() : null,
         discountValueType: form.offerType === "FLAT" ? "FLAT" : form.discountValueType,
-        discountValue: form.offerType === "BOGO" ? 0 : Number(form.discountValue),
+        discountValue: form.offerType === "BOGO" || form.offerType === "COMBO" ? 0 : Number(form.discountValue),
         minimumOrderAmount: Number(form.minimumOrderAmount) || 0,
         maximumDiscount: form.maximumDiscount ? Number(form.maximumDiscount) : null,
         maxApplicationsPerOrder: Number(form.maxApplicationsPerOrder) || 1,
@@ -273,8 +375,18 @@ export default function OffersPage() {
           allowMultipleRewards: form.allowMultipleRewards,
           maxRewardsPerOrder: Number(form.maxRewardsPerOrder) || 5,
         },
-        applicableProducts: form.applicableProducts,
-        applicableCategories: form.applicableCategories,
+        comboConfig:
+          form.offerType === "COMBO"
+            ? {
+                items: form.comboItems.map((it) => ({
+                  product: it.productId,
+                  quantity: it.quantity,
+                })),
+                comboPrice: Number(form.comboPrice),
+              }
+            : undefined,
+        applicableProducts: form.offerType === "COMBO" ? [] : form.applicableProducts,
+        applicableCategories: form.offerType === "COMBO" ? [] : form.applicableCategories,
         isFirstOrderOnly: form.isFirstOrderOnly || form.offerType === "FIRST_ORDER",
         startDate: new Date(form.startDate).toISOString(),
         expiryDate: new Date(form.expiryDate).toISOString(),
@@ -423,6 +535,7 @@ export default function OffersPage() {
             <option value="PERCENTAGE">Percentage</option>
             <option value="FLAT">Flat</option>
             <option value="BOGO">BOGO</option>
+            <option value="COMBO">Combo</option>
             <option value="MIN_ORDER">Min Order</option>
             <option value="FIRST_ORDER">First Order</option>
           </select>
@@ -480,9 +593,11 @@ export default function OffersPage() {
                         <td className="py-3 px-4 text-xs font-semibold text-[#354B35]">{offer.offerType}</td>
                         <td className="py-3 px-4 font-medium text-[#1E2B1E]">{formatDiscountLabel(offer)}</td>
                         <td className="py-3 px-4 text-xs text-[#626F62]">
-                          {scopeCount === 0
-                            ? "Entire Cart"
-                            : `${offer.applicableProducts?.length || 0} products, ${offer.applicableCategories?.length || 0} categories`}
+                          {offer.offerType === "COMBO"
+                            ? `${offer.comboConfig?.items?.length || 0} combo products`
+                            : scopeCount === 0
+                              ? "Entire Cart"
+                              : `${offer.applicableProducts?.length || 0} products, ${offer.applicableCategories?.length || 0} categories`}
                         </td>
                         <td className="py-3 px-4 text-xs text-[#626F62]">
                           <div>{new Date(offer.startDate).toLocaleDateString("en-IN")}</div>
@@ -564,6 +679,22 @@ export default function OffersPage() {
             <div className="space-y-2 text-sm text-[#354B35]">
               <p><strong>Mode:</strong> {viewingOffer.applicationMode} {viewingOffer.promoCode ? `(${viewingOffer.promoCode})` : ""}</p>
               <p><strong>Type:</strong> {viewingOffer.offerType} — {formatDiscountLabel(viewingOffer)}</p>
+              {viewingOffer.offerType === "COMBO" && viewingOffer.comboConfig?.items?.length ? (
+                <div className="p-3 rounded-xl bg-[#F7F3EA] border border-[#E5DFC5] space-y-1">
+                  <p className="font-semibold text-[#1E2B1E] text-xs uppercase tracking-wider">Combo Bundle Items</p>
+                  {viewingOffer.comboConfig.items.map((item, idx) => {
+                    const label =
+                      typeof item.product === "object"
+                        ? `${item.product.name}${item.product.price !== undefined ? ` (₹${item.product.price})` : ""}`
+                        : item.product;
+                    return (
+                      <p key={idx} className="text-xs">
+                        {item.quantity} × {label}
+                      </p>
+                    );
+                  })}
+                </div>
+              ) : null}
               <p><strong>Customer Description:</strong> {viewingOffer.customerDescription || "Auto-generated"}</p>
               <p><strong>Internal Notes:</strong> {viewingOffer.internalDescription || "None"}</p>
               <p><strong>Min Order:</strong> ₹{viewingOffer.minimumOrderAmount} • <strong>Per User Limit:</strong> {viewingOffer.usageLimitPerUser}</p>
@@ -622,6 +753,9 @@ export default function OffersPage() {
                         offerType: t,
                         discountValueType: t === "FLAT" ? "FLAT" : "PERCENTAGE",
                         isFirstOrderOnly: t === "FIRST_ORDER" ? true : form.isFirstOrderOnly,
+                        ...(t === "COMBO"
+                          ? { isStackable: false, canCombineWithCoupon: false, canCombineWithAutomatic: false }
+                          : {}),
                       });
                     }}
                     className="w-full p-2.5 rounded-xl bg-[#F7F3EA] border border-[#E5DFC5]"
@@ -629,6 +763,7 @@ export default function OffersPage() {
                     <option value="PERCENTAGE">Percentage Discount (%)</option>
                     <option value="FLAT">Flat Discount (₹)</option>
                     <option value="BOGO">Buy One Get One (BOGO / Buy X Get Y)</option>
+                    <option value="COMBO">Combo Bundle (Fixed Price)</option>
                     <option value="MIN_ORDER">Minimum Order Offer</option>
                     <option value="FIRST_ORDER">First Order Offer</option>
                   </select>
@@ -648,8 +783,155 @@ export default function OffersPage() {
                 )}
               </div>
 
-              {/* Discount Config */}
-              {form.offerType !== "BOGO" ? (
+              {/* Discount / BOGO / Combo Config */}
+              {form.offerType === "COMBO" ? (
+                <div className="space-y-4 p-4 rounded-2xl bg-[#F7F3EA]/70 border border-[#E5DFC5]">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-[#1E2B1E]">Combo Bundle Configuration</p>
+                      <p className="text-xs text-[#626F62]">
+                        Select at least 2 distinct non-variant products and set a fixed combo selling price.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Add Product Row */}
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <select
+                      value={comboProductToAdd}
+                      onChange={(e) => setComboProductToAdd(e.target.value)}
+                      className="flex-1 p-2.5 rounded-xl bg-white border border-[#E5DFC5] text-sm"
+                    >
+                      <option value="">Select a product to add...</option>
+                      {eligibleComboProducts
+                        .filter((p) => !form.comboItems.some((it) => it.productId === p.id))
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} — ₹{p.price}
+                          </option>
+                        ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!comboProductToAdd}
+                      onClick={() => {
+                        if (!comboProductToAdd) return;
+                        if (form.comboItems.some((it) => it.productId === comboProductToAdd)) {
+                          toast.error("Product is already in the combo");
+                          return;
+                        }
+                        setForm({
+                          ...form,
+                          comboItems: [...form.comboItems, { productId: comboProductToAdd, quantity: 1 }],
+                        });
+                        setComboProductToAdd("");
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#354B35] text-white text-xs font-semibold hover:bg-[#2A3C2A] disabled:opacity-40"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Add Product
+                    </button>
+                  </div>
+
+                  {/* Selected Combo Products */}
+                  {form.comboItems.length === 0 ? (
+                    <div className="p-4 rounded-xl bg-white border border-dashed border-[#E5DFC5] text-center text-xs text-[#626F62]">
+                      No products added yet. Add at least 2 distinct products to form a combo.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {form.comboItems.map((item) => {
+                        const info = resolveComboProductInfo(item.productId);
+                        const lineSubtotal = ((Math.round(info.price * 100) * item.quantity) / 100).toFixed(2).replace(/\.00$/, "");
+                        return (
+                          <div
+                            key={item.productId}
+                            className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 p-3 rounded-xl bg-white border border-[#E5DFC5]"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="font-semibold text-[#1E2B1E] truncate">{info.name}</p>
+                              <p className="text-xs text-[#626F62]">
+                                ₹{info.price} each • Subtotal: ₹{lineSubtotal}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <label className="text-xs font-semibold text-[#626F62]">Qty</label>
+                              <input
+                                type="number"
+                                min={1}
+                                step={1}
+                                value={item.quantity}
+                                onChange={(e) => {
+                                  const qty = Math.max(1, Math.floor(Number(e.target.value) || 1));
+                                  setForm({
+                                    ...form,
+                                    comboItems: form.comboItems.map((ci) =>
+                                      ci.productId === item.productId ? { ...ci, quantity: qty } : ci
+                                    ),
+                                  });
+                                }}
+                                className="w-20 p-2 rounded-xl bg-[#F7F3EA] border border-[#E5DFC5] text-center font-semibold"
+                              />
+                              <button
+                                type="button"
+                                title="Remove product"
+                                onClick={() =>
+                                  setForm({
+                                    ...form,
+                                    comboItems: form.comboItems.filter((ci) => ci.productId !== item.productId),
+                                  })
+                                }
+                                className="p-2 rounded-lg hover:bg-red-50 text-red-600"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Combo Selling Price & Live Preview */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start pt-1">
+                    <div>
+                      <label className="font-semibold text-[#1E2B1E] block mb-1">Combo Selling Price (₹) *</label>
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        required
+                        value={form.comboPrice}
+                        onChange={(e) => setForm({ ...form, comboPrice: e.target.value })}
+                        placeholder="e.g. 60"
+                        className="w-full p-2.5 rounded-xl bg-white border border-[#E5DFC5]"
+                      />
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-white border border-[#E5DFC5] space-y-1.5 text-xs">
+                      <div className="flex justify-between">
+                        <span className="text-[#626F62]">Original combined price</span>
+                        <span className="font-semibold text-[#1E2B1E]">₹{(comboOriginalPaise / 100).toFixed(2).replace(/\.00$/, "")}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-[#626F62]">Combo price</span>
+                        <span className="font-semibold text-[#1E2B1E]">
+                          {comboPricePaise !== null ? `₹${(comboPricePaise / 100).toFixed(2).replace(/\.00$/, "")}` : "—"}
+                        </span>
+                      </div>
+                      <div className="flex justify-between border-t border-[#E5DFC5] pt-1.5">
+                        <span className="text-[#626F62]">Customer savings</span>
+                        <span className={`font-bold ${comboSavingsPaise > 0 ? "text-emerald-700" : "text-red-600"}`}>
+                          {comboPricePaise === null
+                            ? "—"
+                            : comboSavingsPaise > 0
+                              ? `₹${(comboSavingsPaise / 100).toFixed(2).replace(/\.00$/, "")} (${comboDiscountPercent}%)`
+                              : "Must be lower than combined price"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : form.offerType !== "BOGO" ? (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-2xl bg-[#F7F3EA]/70 border border-[#E5DFC5]">
                   <div>
                     <label className="font-semibold text-[#1E2B1E] block mb-1">Discount Unit</label>
@@ -775,7 +1057,8 @@ export default function OffersPage() {
               </div>
 
               {/* Scope: Products & Categories */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {form.offerType !== "COMBO" && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="font-semibold text-[#1E2B1E] block mb-1">
                     Applicable Categories ({form.applicableCategories.length || "All"})
@@ -811,6 +1094,7 @@ export default function OffersPage() {
                   </div>
                 </div>
               </div>
+              )}
 
               {/* Dates, Limits & Priority */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

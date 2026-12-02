@@ -34,7 +34,7 @@ const offerSchema = new mongoose.Schema(
     offerType: {
       type: String,
       enum: {
-        values: ['PERCENTAGE', 'FLAT', 'BOGO', 'MIN_ORDER', 'FIRST_ORDER'],
+        values: ['PERCENTAGE', 'FLAT', 'BOGO', 'MIN_ORDER', 'FIRST_ORDER', 'COMBO'],
         message: '{VALUE} is not a valid offer type',
       },
       required: [true, 'Offer type is required'],
@@ -70,7 +70,7 @@ const offerSchema = new mongoose.Schema(
       min: [0, 'Discount value cannot be negative'],
       validate: {
         validator: function (val) {
-          if (this.offerType !== 'BOGO' && this.discountValueType === 'PERCENTAGE') {
+          if (!['BOGO', 'COMBO'].includes(this.offerType) && this.discountValueType === 'PERCENTAGE') {
             return val <= 100;
           }
           return true;
@@ -101,6 +101,64 @@ const offerSchema = new mongoose.Schema(
       rewardProducts: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Product' }],
       allowMultipleRewards: { type: Boolean, default: true },
       maxRewardsPerOrder: { type: Number, default: 5, min: [1, 'Max rewards per order must be at least 1'] },
+    },
+    // Fixed-price COMBO bundle configuration
+    comboConfig: {
+      type: {
+        items: [
+          {
+            product: {
+              type: mongoose.Schema.Types.ObjectId,
+              ref: 'Product',
+              required: [true, 'Combo product reference is required'],
+            },
+            quantity: {
+              type: Number,
+              default: 1,
+              min: [1, 'Combo item quantity must be at least 1'],
+              validate: {
+                validator: Number.isInteger,
+                message: 'Combo item quantity must be an integer',
+              },
+            },
+            _id: false,
+          },
+        ],
+        comboPrice: {
+          type: Number,
+          default: null,
+          min: [0, 'Combo price cannot be negative'],
+        },
+      },
+      default: () => ({ items: [], comboPrice: null }),
+      validate: {
+        validator: function (cfg) {
+          if (this.offerType !== 'COMBO') return true;
+          if (!cfg || !Array.isArray(cfg.items) || cfg.items.length < 2) {
+            return false;
+          }
+          const seen = new Set();
+          for (const entry of cfg.items) {
+            if (!entry || !entry.product || !mongoose.Types.ObjectId.isValid(entry.product)) {
+              return false;
+            }
+            const pid = entry.product.toString();
+            if (seen.has(pid)) {
+              return false;
+            }
+            seen.add(pid);
+            if (!Number.isInteger(entry.quantity) || entry.quantity < 1) {
+              return false;
+            }
+          }
+          if (typeof cfg.comboPrice !== 'number' || !Number.isFinite(cfg.comboPrice) || cfg.comboPrice < 0) {
+            return false;
+          }
+          return true;
+        },
+        message:
+          'COMBO offers require at least 2 distinct products with positive integer quantities and a non-negative comboPrice',
+      },
     },
     // Scope / Eligibility
     applicableProducts: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Product' }],

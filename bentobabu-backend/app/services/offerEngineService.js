@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { Offer, OfferUsage, OfferUserCounter, Order } = require('../models');
+const { Offer, OfferUsage, OfferUserCounter, Order, Product } = require('../models');
 
 /**
  * Centralized Offer Engine Service
@@ -70,6 +70,8 @@ function buildConditionsSummary(offer) {
     const buyQty = offer.bogoConfig?.buyQuantity || 1;
     const getQty = offer.bogoConfig?.getQuantity || 1;
     parts.push(`Buy ${buyQty} Get ${getQty} Free`);
+  } else if (offer.offerType === 'COMBO') {
+    parts.push(`Combo at ₹${offer.comboConfig?.comboPrice ?? 0}`);
   } else if (offer.discountValueType === 'FLAT') {
     parts.push(`Flat ₹${offer.discountValue} OFF`);
   } else {
@@ -262,7 +264,88 @@ function evaluateBogoDiscount(offer, items) {
   };
 }
 
-function calculateSingleOfferDiscount({ offer, items, itemTotalPaise, hasPriorOrders, userUsageCount, now }) {
+function buildCartQtyMap(items) {
+  const qtyMap = new Map();
+  for (const item of items) {
+    if (item.variantId) continue;
+    const pid = toIdStr(item.productId || item.product || item._id || item.id);
+    if (!pid) continue;
+    const qty = Math.max(0, Math.floor(Number(item.quantity) || 0));
+    if (qty > 0) {
+      qtyMap.set(pid, (qtyMap.get(pid) || 0) + qty);
+    }
+  }
+  return qtyMap;
+}
+
+function evaluateComboDiscount({ offer, items, itemTotalPaise, comboProductMap, remainingQtyMap = null }) {
+  const cfg = offer.comboConfig;
+  if (!cfg || !Array.isArray(cfg.items) || cfg.items.length < 2) {
+    return { eligible: false, discountPaise: 0, freeItems: [], reason: 'Invalid combo configuration' };
+  }
+  if (typeof cfg.comboPrice !== 'number' || !Number.isFinite(cfg.comboPrice) || cfg.comboPrice < 0) {
+    return { eligible: false, discountPaise: 0, freeItems: [], reason: 'Invalid combo price' };
+  }
+
+  const seenProducts = new Set();
+  const requiredItems = [];
+  let originalBundlePaise = 0;
+
+  for (const entry of cfg.items) {
+    const pid = toIdStr(entry?.product);
+    const reqQty = Number(entry?.quantity);
+    if (!pid || seenProducts.has(pid) || !Number.isInteger(reqQty) || reqQty < 1) {
+      return { eligible: false, discountPaise: 0, freeItems: [], reason: 'Invalid combo item configuration' };
+    }
+    seenProducts.add(pid);
+
+    const dbProduct = comboProductMap ? comboProductMap.get(pid) : null;
+    if (!dbProduct || dbProduct.isActive === false || dbProduct.isAvailable === false || dbProduct.hasVariants) {
+      return { eligible: false, discountPaise: 0, freeItems: [], reason: 'Combo product is unavailable or unsupported' };
+    }
+
+    const unitPaise = Math.round(Number(dbProduct.price) * 100);
+    if (!Number.isFinite(unitPaise) || unitPaise < 0) {
+      return { eligible: false, discountPaise: 0, freeItems: [], reason: 'Invalid combo product price' };
+    }
+
+    originalBundlePaise += unitPaise * reqQty;
+    requiredItems.push({ pid, reqQty });
+  }
+
+  const comboPricePaise = Math.round(cfg.comboPrice * 100);
+  if (comboPricePaise >= originalBundlePaise) {
+    return { eligible: false, discountPaise: 0, freeItems: [], reason: 'Combo price must be less than combined price' };
+  }
+
+  const qtyMap = remainingQtyMap || buildCartQtyMap(items);
+  let possibleBundles = Infinity;
+  for (const req of requiredItems) {
+    const available = qtyMap.get(req.pid) || 0;
+    const count = Math.floor(available / req.reqQty);
+    if (count < possibleBundles) possibleBundles = count;
+  }
+
+  const maxApps = Math.max(1, parseInt(offer.maxApplicationsPerOrder, 10) || 1);
+  const appliedBundles = Number.isFinite(possibleBundles) ? Math.min(possibleBundles, maxApps) : 0;
+
+  if (appliedBundles <= 0) {
+    return { eligible: false, discountPaise: 0, freeItems: [], reason: 'Required combo items are not in cart' };
+  }
+
+  const discountPerBundlePaise = originalBundlePaise - comboPricePaise;
+  const discountPaise = Math.max(0, Math.min(appliedBundles * discountPerBundlePaise, itemTotalPaise));
+
+  return {
+    eligible: discountPaise > 0,
+    discountPaise,
+    freeItems: [],
+    eligibleProductIds: requiredItems.map((r) => r.pid),
+    consumedQuantities: requiredItems.map((r) => ({ pid: r.pid, qty: r.reqQty * appliedBundles })),
+  };
+}
+
+function calculateSingleOfferDiscount({ offer, items, itemTotalPaise, hasPriorOrders, userUsageCount, now, comboProductMap = null }) {
   if (!offer || offer.isDeleted || !offer.isActive) {
     return { eligible: false, discountPaise: 0, reason: 'Offer is invalid or inactive' };
   }
@@ -289,6 +372,10 @@ function calculateSingleOfferDiscount({ offer, items, itemTotalPaise, hasPriorOr
       discountPaise: 0,
       reason: `Minimum order value of ₹${offer.minimumOrderAmount} not reached`,
     };
+  }
+
+  if (offer.offerType === 'COMBO') {
+    return evaluateComboDiscount({ offer, items, itemTotalPaise, comboProductMap });
   }
 
   const eligibleItems = items.filter((it) => isItemEligibleForOffer(it, offer));
@@ -484,6 +571,27 @@ class OfferEngineService {
       }
     }
 
+    const allCandidates = [
+      ...automaticOffers,
+      ...(couponOffer ? [couponOffer] : []),
+    ];
+    const comboProductIds = [
+      ...new Set(
+        allCandidates
+          .filter((o) => o.offerType === 'COMBO' && Array.isArray(o.comboConfig?.items))
+          .flatMap((o) => o.comboConfig.items.map((it) => toIdStr(it?.product)).filter((pid) => mongoose.Types.ObjectId.isValid(pid)))
+      ),
+    ];
+
+    let comboProductMap = null;
+    if (comboProductIds.length > 0) {
+      const prodQuery = Product.find({ _id: { $in: comboProductIds } })
+        .select('_id price isAvailable isActive hasVariants')
+        .lean();
+      const comboProducts = session ? await prodQuery.session(session) : await prodQuery;
+      comboProductMap = new Map(comboProducts.map((p) => [p._id.toString(), p]));
+    }
+
     const evaluatedAuto = [];
     for (const offer of automaticOffers) {
       const userCount = usageCountMap.get(offer._id.toString()) || 0;
@@ -494,6 +602,7 @@ class OfferEngineService {
         hasPriorOrders,
         userUsageCount: userCount,
         now,
+        comboProductMap,
       });
       if (res.eligible) {
         evaluatedAuto.push({ offer, ...res });
@@ -521,6 +630,7 @@ class OfferEngineService {
         hasPriorOrders,
         userUsageCount: userCount,
         now,
+        comboProductMap,
       });
       if (res.eligible) {
         evaluatedCoupon = { offer: couponOffer, ...res };
@@ -529,19 +639,40 @@ class OfferEngineService {
       }
     }
 
+    const remainingQtyMap = buildCartQtyMap(items);
+    const trySelectEntry = (entry) => {
+      if (entry.offer.offerType !== 'COMBO') {
+        selected.push(entry);
+        return true;
+      }
+      const reEval = evaluateComboDiscount({
+        offer: entry.offer,
+        items,
+        itemTotalPaise,
+        comboProductMap,
+        remainingQtyMap,
+      });
+      if (!reEval.eligible || reEval.discountPaise <= 0) return false;
+      for (const consumed of reEval.consumedQuantities || []) {
+        remainingQtyMap.set(consumed.pid, Math.max(0, (remainingQtyMap.get(consumed.pid) || 0) - consumed.qty));
+      }
+      selected.push({ offer: entry.offer, ...reEval });
+      return true;
+    };
+
     const selected = [];
     if (evaluatedCoupon) {
-      selected.push(evaluatedCoupon);
+      trySelectEntry(evaluatedCoupon);
       for (const cand of evaluatedAuto) {
         if (canOffersStack(selected.map((s) => s.offer), cand.offer)) {
-          selected.push(cand);
+          trySelectEntry(cand);
         }
       }
     } else if (evaluatedAuto.length > 0) {
-      selected.push(evaluatedAuto[0]);
+      trySelectEntry(evaluatedAuto[0]);
       for (let i = 1; i < evaluatedAuto.length; i++) {
         if (canOffersStack(selected.map((s) => s.offer), evaluatedAuto[i].offer)) {
-          selected.push(evaluatedAuto[i]);
+          trySelectEntry(evaluatedAuto[i]);
         }
       }
     }
@@ -787,6 +918,7 @@ module.exports = {
   OfferEngineService,
   calculateSingleOfferDiscount,
   evaluateBogoDiscount,
+  evaluateComboDiscount,
   buildConditionsSummary,
   canOffersStack,
   isOfferUserCounterDuplicateKey,

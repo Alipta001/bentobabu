@@ -162,6 +162,7 @@ class DailyInventoryService {
 
     await redisDelPattern('cache:products:*');
     await redisDelPattern('cache:admin:dashboard:*');
+    await redisDelPattern('cache:offers:*');
 
     return inventory;
   }
@@ -229,6 +230,7 @@ class DailyInventoryService {
 
     await redisDelPattern('cache:products:*');
     await redisDelPattern('cache:admin:dashboard:*');
+    await redisDelPattern('cache:offers:*');
 
     return inventory;
   }
@@ -261,6 +263,7 @@ class DailyInventoryService {
 
     await redisDelPattern('cache:products:*');
     await redisDelPattern('cache:admin:dashboard:*');
+    await redisDelPattern('cache:offers:*');
 
     return inventory;
   }

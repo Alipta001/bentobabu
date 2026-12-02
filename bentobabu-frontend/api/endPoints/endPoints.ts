@@ -35,6 +35,7 @@ export const API_ENDPOINTS = {
     GET: "/cart",
     MERGE: "/cart/merge",
     ADD_ITEM: "/cart/items",
+    ADD_ITEMS_BULK: "/cart/items/bulk",
     UPDATE_ITEM: (productId: string) => `/cart/items/${productId}`,
     REMOVE_ITEM: (productId: string) => `/cart/items/${productId}`,
     CLEAR: "/cart",

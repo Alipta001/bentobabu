@@ -342,13 +342,29 @@ export interface AppliedOfferSnapshot {
   conditionsSummary?: string;
 }
 
+export interface PublicComboItem {
+  productId: string;
+  name: string;
+  slug: string;
+  price: number;
+  quantity: number;
+  imageUrl: string;
+}
+
+export interface PublicComboConfig {
+  items: PublicComboItem[];
+  comboPrice: number;
+  originalCombinedPrice: number;
+  customerSavings: number;
+}
+
 export interface PublicOffer {
   id: string;
   name: string;
   customerDescription: string;
   imageUrl?: string;
   isFeatured?: boolean;
-  offerType: "PERCENTAGE" | "FLAT" | "BOGO" | "MIN_ORDER" | "FIRST_ORDER" | string;
+  offerType: "PERCENTAGE" | "FLAT" | "BOGO" | "MIN_ORDER" | "FIRST_ORDER" | "COMBO" | string;
   applicationMode: "AUTOMATIC" | "COUPON" | string;
   promoCode?: string | null;
   discountValueType: "PERCENTAGE" | "FLAT" | string;
@@ -361,9 +377,11 @@ export interface PublicOffer {
     sameProduct: boolean;
     rewardProducts: string[];
   };
+  comboConfig?: PublicComboConfig;
   applicableProducts: string[];
   applicableCategories: string[];
   isFirstOrderOnly: boolean;
+  isActive?: boolean;
   startDate: string;
   expiryDate: string;
   priority: number;
