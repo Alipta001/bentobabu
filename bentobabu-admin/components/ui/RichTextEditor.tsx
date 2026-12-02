@@ -18,14 +18,14 @@ import {
   Eye,
 } from "lucide-react";
 
+import { applyHighlightToRange, HighlightColor } from "@/utils/richTextHighlight";
+
 export interface RichTextEditorProps {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   className?: string;
 }
-
-type HighlightColor = "none" | "gold" | "green" | "amber";
 
 const HIGHLIGHT_OPTIONS: { id: HighlightColor; label: string; class: string; bg: string; dot: string }[] = [
   { id: "gold", label: "Bento Gold", class: "bento-highlight-gold", bg: "#FAF4E6", dot: "#B99A60" },
@@ -54,6 +54,17 @@ export function RichTextEditor({
   });
   const [showHighlightMenu, setShowHighlightMenu] = useState(false);
   const highlightMenuRef = useRef<HTMLDivElement>(null);
+  const savedRangeRef = useRef<Range | null>(null);
+
+  const saveSelection = useCallback(() => {
+    if (!editorRef.current) return;
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0) return;
+    const range = selection.getRangeAt(0);
+    if (editorRef.current.contains(range.commonAncestorContainer)) {
+      savedRangeRef.current = range.cloneRange();
+    }
+  }, []);
 
   // Sync incoming value to editor DOM without resetting cursor during typing
   useEffect(() => {
@@ -64,7 +75,7 @@ export function RichTextEditor({
     if (currentHtml !== normalizedIncoming && document.activeElement !== editorRef.current) {
       editorRef.current.innerHTML = normalizedIncoming;
     }
-  }, [value]);
+  }, [value, viewSource]);
 
   // Click outside to close highlight dropdown
   useEffect(() => {
@@ -140,34 +151,35 @@ export function RichTextEditor({
   const handleApplyHighlight = (color: HighlightColor) => {
     setShowHighlightMenu(false);
     if (!editorRef.current) return;
-    editorRef.current.focus();
 
     const selection = window.getSelection();
-    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
-      return;
+    let range: Range | null = null;
+
+    if (
+      selection &&
+      selection.rangeCount > 0 &&
+      !selection.isCollapsed &&
+      editorRef.current.contains(selection.getRangeAt(0).commonAncestorContainer)
+    ) {
+      range = selection.getRangeAt(0);
+    } else if (
+      savedRangeRef.current &&
+      !savedRangeRef.current.collapsed &&
+      editorRef.current.contains(savedRangeRef.current.commonAncestorContainer)
+    ) {
+      range = savedRangeRef.current.cloneRange();
     }
 
-    const range = selection.getRangeAt(0);
-    const selectedContent = range.extractContents();
+    if (!range) return;
 
-    if (color === "none") {
-      // Flatten or remove mark tags inside selection
-      const fragment = document.createDocumentFragment();
-      Array.from(selectedContent.childNodes).forEach((child) => {
-        if (child.nodeName === "MARK") {
-          while (child.firstChild) {
-            fragment.appendChild(child.firstChild);
-          }
-        } else {
-          fragment.appendChild(child);
-        }
-      });
-      range.insertNode(fragment);
-    } else {
-      const mark = document.createElement("mark");
-      mark.className = `bento-highlight-${color}`;
-      mark.appendChild(selectedContent);
-      range.insertNode(mark);
+    editorRef.current.focus();
+    const applied = applyHighlightToRange(editorRef.current, range, color);
+    if (!applied) return;
+
+    if (selection) {
+      selection.removeAllRanges();
+      selection.addRange(range);
+      savedRangeRef.current = range.cloneRange();
     }
 
     handleInput();
@@ -327,6 +339,10 @@ export function RichTextEditor({
         <div className="relative" ref={highlightMenuRef}>
           <button
             type="button"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              saveSelection();
+            }}
             onClick={() => setShowHighlightMenu((prev) => !prev)}
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-[#E5DFC5] text-[11px] font-semibold text-[#4A584A] hover:bg-[#F2ECE1] transition-colors"
             title="Highlight selected text"
@@ -345,6 +361,7 @@ export function RichTextEditor({
                 <button
                   key={opt.id}
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => handleApplyHighlight(opt.id)}
                   className="w-full text-left px-3 py-1.5 text-xs flex items-center gap-2 hover:bg-[#F7F3EA] transition-colors"
                 >
@@ -466,9 +483,18 @@ export function RichTextEditor({
           contentEditable
           suppressContentEditableWarning
           onInput={handleInput}
-          onBlur={handleInput}
-          onKeyUp={updateActiveStates}
-          onMouseUp={updateActiveStates}
+          onBlur={() => {
+            saveSelection();
+            handleInput();
+          }}
+          onKeyUp={() => {
+            saveSelection();
+            updateActiveStates();
+          }}
+          onMouseUp={() => {
+            saveSelection();
+            updateActiveStates();
+          }}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
           data-placeholder={placeholder}

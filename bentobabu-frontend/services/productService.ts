@@ -108,7 +108,12 @@ export const normalizeProduct = (item: any): Product => {
     description: item.description || "",
     detailedDescription: item.detailedDescription || item.description || "",
     price: typeof item.price === "number" ? item.price : 0,
-    originalPrice: item.originalPrice || item.price,
+    originalPrice:
+      typeof item.originalPrice === "number"
+        ? item.originalPrice
+        : typeof item.compareAtPrice === "number"
+          ? item.compareAtPrice
+          : item.price,
     discountPrice: item.discountPrice,
     category: item.category,
     categories: item.categories || (item.category ? [item.category] : []),
