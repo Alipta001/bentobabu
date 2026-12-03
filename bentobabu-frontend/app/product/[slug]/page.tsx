@@ -5,6 +5,7 @@ import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { ProductDetailView } from "@/components/product/ProductDetailView";
 import { normalizeProduct } from "@/services/productService";
+import { selectRelatedProducts } from "@/lib/menuUtils";
 import { Product } from "@/types";
 
 interface ProductPageProps {
@@ -32,19 +33,17 @@ async function fetchProductServer(slug: string, date?: string): Promise<Product 
   }
 }
 
-async function fetchRelatedServer(productId: string): Promise<Product[]> {
+async function fetchRelatedServer(product: Product): Promise<Product[]> {
   try {
     const res = await fetch(
-      `${API_URL}/products?limit=6`,
+      `${API_URL}/products?limit=100`,
       { next: { revalidate: 60 } }
     );
     if (!res.ok) return [];
     const raw = await res.json();
     const list = Array.isArray(raw?.data) ? raw.data : raw?.data?.products || [];
-    return list
-      .map(normalizeProduct)
-      .filter((p: Product) => p.id !== productId)
-      .slice(0, 4);
+    const normalized = list.map(normalizeProduct);
+    return selectRelatedProducts(product, normalized, 8);
   } catch {
     return [];
   }
@@ -95,7 +94,7 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
     notFound();
   }
 
-  const related = await fetchRelatedServer(product.id);
+  const related = await fetchRelatedServer(product);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F3EA]">

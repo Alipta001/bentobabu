@@ -171,6 +171,154 @@ class ProductController {
     return `cache:products:list:v${version}:${suffix}`;
   }
 
+  static normalizeSearchText(value) {
+    if (!value || typeof value !== 'string') return '';
+    return value
+      .replace(/<[^>]+>/g, ' ')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  static boundedEditDistance(a, b, maxDist) {
+    if (Math.abs(a.length - b.length) > maxDist) return maxDist + 1;
+    if (a === b) return 0;
+    const prev = new Array(b.length + 1);
+    const curr = new Array(b.length + 1);
+    for (let j = 0; j <= b.length; j += 1) prev[j] = j;
+
+    for (let i = 1; i <= a.length; i += 1) {
+      curr[0] = i;
+      let rowMin = curr[0];
+      for (let j = 1; j <= b.length; j += 1) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+        if (curr[j] < rowMin) rowMin = curr[j];
+      }
+      if (rowMin > maxDist) return maxDist + 1;
+      for (let j = 0; j <= b.length; j += 1) prev[j] = curr[j];
+    }
+    return prev[b.length];
+  }
+
+  static hasFuzzyWordMatch(words, token, maxDist) {
+    if (maxDist <= 0 || words.length === 0) return false;
+    for (const word of words) {
+      if (word.length < 3) continue;
+      if (ProductController.boundedEditDistance(token, word, maxDist) <= maxDist) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static searchAndRankProducts(products, rawQuery) {
+    const normalizedQuery = ProductController.normalizeSearchText(rawQuery);
+    if (!normalizedQuery) return products;
+
+    const tokens = normalizedQuery.split(' ').filter((t) => t.length >= 2);
+    const effectiveTokens = tokens.length > 0 ? tokens : [normalizedQuery];
+
+    const scored = [];
+
+    for (let idx = 0; idx < products.length; idx += 1) {
+      const p = products[idx];
+      const name = ProductController.normalizeSearchText(p.name);
+      const categoryText = ProductController.normalizeSearchText(
+        [
+          p.category?.name,
+          ...(Array.isArray(p.categories) ? p.categories.map((c) => c?.name) : []),
+        ]
+          .filter(Boolean)
+          .join(' ')
+      );
+      const ingredientsText = ProductController.normalizeSearchText(
+        Array.isArray(p.ingredients) ? p.ingredients.join(' ') : ''
+      );
+      const descriptionText = ProductController.normalizeSearchText(p.description);
+      const tagsText = ProductController.normalizeSearchText(
+        [
+          ...(Array.isArray(p.dietaryTags) ? p.dietaryTags : []),
+          ...(Array.isArray(p.mealTypes) ? p.mealTypes : []),
+        ].join(' ')
+      );
+
+      let score = 0;
+
+      // Full-query phrase / substring matches
+      if (name === normalizedQuery) score += 120;
+      else if (name.startsWith(normalizedQuery)) score += 85;
+      else if (name.includes(normalizedQuery)) score += 65;
+
+      if (categoryText.includes(normalizedQuery)) score += 40;
+      if (ingredientsText.includes(normalizedQuery)) score += 35;
+      if (descriptionText.includes(normalizedQuery)) score += 20;
+      if (tagsText.includes(normalizedQuery)) score += 15;
+
+      const nameWords = name ? name.split(' ') : [];
+      const categoryWords = categoryText ? categoryText.split(' ') : [];
+      const ingredientWords = ingredientsText ? ingredientsText.split(' ') : [];
+      const descWords = descriptionText ? descriptionText.split(' ') : [];
+      const tagWords = tagsText ? tagsText.split(' ') : [];
+
+      let matchedTokens = 0;
+
+      for (const token of effectiveTokens) {
+        let tokenScore = 0;
+        const maxDist = token.length >= 7 ? 2 : token.length >= 4 ? 1 : 0;
+
+        if (nameWords.some((w) => w === token)) tokenScore += 30;
+        else if (nameWords.some((w) => w.startsWith(token))) tokenScore += 24;
+        else if (name.includes(token)) tokenScore += 18;
+        else if (ProductController.hasFuzzyWordMatch(nameWords, token, maxDist)) tokenScore += 10;
+
+        if (categoryText.includes(token)) tokenScore += 14;
+        else if (ProductController.hasFuzzyWordMatch(categoryWords, token, maxDist)) tokenScore += 7;
+
+        if (ingredientsText.includes(token)) tokenScore += 12;
+        else if (ProductController.hasFuzzyWordMatch(ingredientWords, token, maxDist)) tokenScore += 6;
+
+        if (descriptionText.includes(token)) tokenScore += 8;
+        else if (ProductController.hasFuzzyWordMatch(descWords, token, maxDist)) tokenScore += 4;
+
+        if (tagsText.includes(token)) tokenScore += 6;
+        else if (ProductController.hasFuzzyWordMatch(tagWords, token, maxDist)) tokenScore += 3;
+
+        if (tokenScore > 0) {
+          matchedTokens += 1;
+          score += tokenScore;
+        }
+      }
+
+      if (matchedTokens === 0 && score === 0) continue;
+
+      if (effectiveTokens.length > 1 && matchedTokens === effectiveTokens.length) {
+        score += 40;
+      }
+
+      scored.push({ product: p, score, matchedTokens, originalIndex: idx });
+    }
+
+    const allTokenMatches =
+      effectiveTokens.length > 1
+        ? scored.filter((item) => item.matchedTokens === effectiveTokens.length)
+        : scored;
+
+    const minTokens = Math.ceil(effectiveTokens.length / 2);
+    const finalMatches =
+      allTokenMatches.length > 0
+        ? allTokenMatches
+        : scored.filter((item) => item.matchedTokens >= minTokens);
+
+    finalMatches.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.originalIndex - b.originalIndex;
+    });
+
+    return finalMatches.map((item) => item.product);
+  }
+
   /**
    * GET /api/v1/products
    * Public: List active products with pagination, search, filters, and sorting (cached)
@@ -247,16 +395,11 @@ class ProductController {
         // If req.query.isAvailable is not specified, all active products are returned so unavailable products
         // remain visible with a clear "Currently Unavailable" badge in the customer menu.
 
-        // Keyword Search: Sanitize string to prevent ReDoS / NoSQL injection
-        if (req.query.search && typeof req.query.search === 'string') {
-          const sanitized = req.query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          if (sanitized) {
-            filter.$or = [
-              { name: { $regex: sanitized, $options: 'i' } },
-              { description: { $regex: sanitized, $options: 'i' } },
-            ];
-          }
-        }
+        // Keyword Search: Handled via flexible multi-field & relevance ranking after base filters
+        const searchQuery =
+          req.query.search && typeof req.query.search === 'string'
+            ? req.query.search.trim()
+            : '';
 
         // Category Filter: Supports either Category Slug or Category ObjectId (ignores "all" or empty)
         const rawCatQuery = req.query.category || req.query.categoryId;
@@ -373,16 +516,33 @@ class ProductController {
           sort = { isFeatured: -1, isBestseller: -1, createdAt: -1 };
         }
 
-        const [rawProducts, total] = await Promise.all([
-          Product.find(filter)
+        let rawProducts;
+        let total;
+
+        if (searchQuery) {
+          const candidateProducts = await Product.find(filter)
             .sort(sort)
-            .skip(skip)
-            .limit(limit)
             .populate('category', 'name slug')
             .populate('categories', 'name slug')
-            .lean(),
-          Product.countDocuments(filter),
-        ]);
+            .lean();
+          const rankedProducts = ProductController.searchAndRankProducts(
+            candidateProducts,
+            searchQuery
+          );
+          total = rankedProducts.length;
+          rawProducts = rankedProducts.slice(skip, skip + limit);
+        } else {
+          [rawProducts, total] = await Promise.all([
+            Product.find(filter)
+              .sort(sort)
+              .skip(skip)
+              .limit(limit)
+              .populate('category', 'name slug')
+              .populate('categories', 'name slug')
+              .lean(),
+            Product.countDocuments(filter),
+          ]);
+        }
 
         const products = rawProducts.map((p) => {
           const pIdStr = p._id ? p._id.toString() : '';
