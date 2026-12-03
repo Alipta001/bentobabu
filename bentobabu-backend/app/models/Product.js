@@ -202,6 +202,11 @@ const productSchema = new mongoose.Schema(
       default: false,
       index: true,
     },
+    displayOrder: {
+      type: Number,
+      default: null,
+      index: true,
+    },
     averageRating: {
       type: Number,
       default: 0,

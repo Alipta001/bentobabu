@@ -399,6 +399,16 @@ export function useToggleProductStatus() {
   });
 }
 
+export function useReorderProducts() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (orderedIds: string[]) => productService.reorder(orderedIds),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin", "products"] });
+    },
+  });
+}
+
 // ==========================================
 // CATEGORIES
 // ==========================================

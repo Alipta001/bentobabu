@@ -11,6 +11,7 @@ router.get('/:slug', ProductController.getProductBySlug);
 
 // Admin-protected product routes
 router.post('/', authenticate, authorize('ADMIN'), ProductController.createProduct);
+router.patch('/reorder', authenticate, authorize('ADMIN'), ProductController.reorderProducts);
 router.patch('/:id', authenticate, authorize('ADMIN'), ProductController.updateProduct);
 router.patch('/:id/status', authenticate, authorize('ADMIN'), ProductController.updateProductStatus);
 router.patch('/:id/availability', authenticate, authorize('ADMIN'), ProductController.updateProductAvailability);

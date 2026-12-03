@@ -52,6 +52,7 @@ export const ADMIN_API_ENDPOINTS = {
     CREATE: "/products",
     DETAIL: (id: string) => `/products/${id}`,
     UPDATE: (id: string) => `/products/${id}`,
+    REORDER: "/products/reorder",
     TOGGLE_STATUS: (id: string) => `/products/${id}/status`,
     TOGGLE_AVAILABILITY: (id: string) => `/products/${id}/availability`,
     UPDATE_STOCK: (id: string) => `/products/${id}/stock`,

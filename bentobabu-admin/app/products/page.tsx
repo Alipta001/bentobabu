@@ -11,6 +11,8 @@ import {
   Flame,
   RefreshCw,
   Sparkles,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AdminShell } from "@/components/layout/AdminShell";
@@ -22,6 +24,7 @@ import {
   useDeleteProduct,
   useToggleProductAvailability,
   useToggleProductStatus,
+  useReorderProducts,
 } from "@/hooks/useAdminQueries";
 import { Product, DietaryType, ProductVariant } from "@/types";
 import { MediaImageUpload } from "@/components/media/MediaImageUpload";
@@ -82,7 +85,10 @@ function ProductsContent() {
   const deleteProductMutation = useDeleteProduct();
   const toggleAvailabilityMutation = useToggleProductAvailability();
   const toggleStatusMutation = useToggleProductStatus();
+  const reorderProductsMutation = useReorderProducts();
   const isSaving = createProductMutation.isPending || updateProductMutation.isPending;
+  const isReordering = reorderProductsMutation.isPending;
+  const isReorderFiltered = Boolean(searchQuery.trim()) || selectedCategory !== "all";
 
   const handleOpenCreate = () => {
     setEditingProduct(null);
@@ -236,6 +242,28 @@ function ProductsContent() {
     }
   };
 
+  const handleMoveProduct = async (index: number, direction: "up" | "down") => {
+    if (isReordering || isReorderFiltered) return;
+    const targetIndex = direction === "up" ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= products.length) return;
+
+    const nextIds = products.map((item) => item.id);
+    [nextIds[index], nextIds[targetIndex]] = [nextIds[targetIndex], nextIds[index]];
+
+    try {
+      await reorderProductsMutation.mutateAsync(nextIds);
+      toast.success("Product order updated");
+    } catch (err: unknown) {
+      console.error("[ProductReorderError]", err);
+      const axiosErr = err as { response?: { data?: { message?: string } }; message?: string };
+      const apiMessage =
+        axiosErr?.response?.data?.message ||
+        axiosErr?.message ||
+        "Failed to update product order. Please try again.";
+      toast.error(apiMessage);
+    }
+  };
+
   return (
     <AdminShell
       title="Product Catalogue Management"
@@ -303,7 +331,7 @@ function ProductsContent() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F0ECE1]">
-                {products.map((p) => (
+                {products.map((p, index) => (
                   <tr key={p.id} className="hover:bg-[#F9F7F1] transition-colors">
                     <td className="py-3.5 px-6">
                       <div className="flex items-center gap-3">
@@ -428,7 +456,35 @@ function ProductsContent() {
                     </td>
 
                     <td className="py-3.5 px-6 text-right">
-                      <div className="flex items-center justify-end gap-2">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleMoveProduct(index, "up")}
+                          disabled={index === 0 || isReordering || isReorderFiltered}
+                          className="p-1.5 rounded-lg text-[#667266] hover:text-[#354B35] hover:bg-black/5 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                          title={
+                            isReorderFiltered
+                              ? "Clear search and category filters to reorder"
+                              : "Move product up"
+                          }
+                          aria-label={`Move ${p.name} up`}
+                        >
+                          <ArrowUp className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleMoveProduct(index, "down")}
+                          disabled={index === products.length - 1 || isReordering || isReorderFiltered}
+                          className="p-1.5 rounded-lg text-[#667266] hover:text-[#354B35] hover:bg-black/5 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                          title={
+                            isReorderFiltered
+                              ? "Clear search and category filters to reorder"
+                              : "Move product down"
+                          }
+                          aria-label={`Move ${p.name} down`}
+                        >
+                          <ArrowDown className="w-4 h-4" />
+                        </button>
                         <button
                           onClick={() => handleOpenEdit(p)}
                           className="p-1.5 rounded-lg text-[#667266] hover:text-[#354B35] hover:bg-black/5 cursor-pointer"

@@ -511,8 +511,8 @@ class ProductController {
           }
         }
 
-        // Sorting Options
-        let sort = { createdAt: -1 };
+        // Sorting Options (manual displayOrder takes precedence for default/popularity/manual views)
+        let sort = { displayOrder: 1, createdAt: -1 };
         const sortBy = req.query.sortBy;
         if (sortBy === 'price_low_to_high' || sortBy === 'price_asc') {
           sort = { price: 1 };
@@ -522,8 +522,10 @@ class ProductController {
           sort = { name: 1 };
         } else if (sortBy === 'newest') {
           sort = { createdAt: -1 };
+        } else if (sortBy === 'manual') {
+          sort = { displayOrder: 1, createdAt: -1 };
         } else if (sortBy === 'popularity' || sortBy === 'rating_desc') {
-          sort = { isFeatured: -1, isBestseller: -1, createdAt: -1 };
+          sort = { displayOrder: 1, isFeatured: -1, isBestseller: -1, createdAt: -1 };
         }
 
         let rawProducts;
@@ -953,6 +955,15 @@ class ProductController {
         });
       }
 
+      const [maxOrderDoc, totalProductCount] = await Promise.all([
+        Product.findOne({ displayOrder: { $type: 'number' } })
+          .sort({ displayOrder: -1 })
+          .select('displayOrder')
+          .lean(),
+        Product.countDocuments(),
+      ]);
+      const nextDisplayOrder = Math.max(maxOrderDoc?.displayOrder || 0, totalProductCount) + 1;
+
       const product = await Product.create({
         name: name.trim(),
         slug: generatedSlug,
@@ -979,6 +990,7 @@ class ProductController {
         hasVariants: normalizedVariantsData.hasVariants,
         variantLabel: normalizedVariantsData.variantLabel,
         variants: normalizedVariantsData.variants,
+        displayOrder: nextDisplayOrder,
       });
 
       // Link any uploaded Media assets to this product
@@ -1005,6 +1017,84 @@ class ProductController {
         success: true,
         message: 'Product created successfully',
         data: product,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * PATCH /api/v1/products/reorder
+   * ADMIN only: Persist manual product displayOrder across the catalogue
+   */
+  static async reorderProducts(req, res, next) {
+    try {
+      const { orderedIds } = req.body || {};
+
+      if (!Array.isArray(orderedIds) || orderedIds.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'orderedIds must be a non-empty array of product IDs',
+        });
+      }
+
+      const uniqueIds = [];
+      const seen = new Set();
+      for (const rawId of orderedIds) {
+        if (typeof rawId !== 'string' || !mongoose.Types.ObjectId.isValid(rawId)) {
+          return res.status(400).json({
+            success: false,
+            message: 'Every entry in orderedIds must be a valid product ID',
+          });
+        }
+        if (seen.has(rawId)) {
+          return res.status(400).json({
+            success: false,
+            message: 'Duplicate product IDs are not permitted in orderedIds',
+          });
+        }
+        seen.add(rawId);
+        uniqueIds.push(rawId);
+      }
+
+      const existingProducts = await Product.find({})
+        .select('_id displayOrder')
+        .sort({ displayOrder: 1, createdAt: -1 })
+        .lean();
+
+      const existingIdSet = new Set(existingProducts.map((p) => p._id.toString()));
+      const missingIds = uniqueIds.filter((id) => !existingIdSet.has(id));
+
+      if (missingIds.length > 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'One or more product IDs in orderedIds do not exist',
+        });
+      }
+
+      const validOrderedIds = uniqueIds;
+
+      const orderedSet = new Set(validOrderedIds);
+      const remainingIds = existingProducts
+        .map((p) => p._id.toString())
+        .filter((id) => !orderedSet.has(id));
+
+      const finalOrder = [...validOrderedIds, ...remainingIds];
+      const bulkOps = finalOrder.map((id, index) => ({
+        updateOne: {
+          filter: { _id: new mongoose.Types.ObjectId(id) },
+          update: { $set: { displayOrder: index + 1 } },
+        },
+      }));
+
+      await Product.bulkWrite(bulkOps, { ordered: true });
+      await redisDelPattern('cache:products:*');
+      await redisDelPattern('cache:admin:dashboard:*');
+
+      return res.status(200).json({
+        success: true,
+        message: 'Product order updated successfully',
+        data: { orderedIds: finalOrder },
       });
     } catch (error) {
       next(error);

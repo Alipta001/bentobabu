@@ -408,6 +408,12 @@ export const productService = {
     await adminApiClient.delete(ADMIN_API_ENDPOINTS.PRODUCTS.DELETE(id));
   },
 
+  async reorder(orderedIds: string[]): Promise<void> {
+    await adminApiClient.patch(ADMIN_API_ENDPOINTS.PRODUCTS.REORDER, {
+      orderedIds,
+    });
+  },
+
   async toggleAvailability(id: string, isAvailable: boolean): Promise<Product> {
     const res = await adminApiClient.patch<{
       success: boolean;
