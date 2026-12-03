@@ -44,7 +44,7 @@
   },
   "author": "Alipta Ghosh",
   "license": "ISC",
-  "description": "Bento Babu Production Food Ordering & Delivery Backend",
+  "description": "BentoBabu Production Food Ordering & Delivery Backend",
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1169.0",
     "@aws-sdk/s3-request-presigner": "^3.1169.0",

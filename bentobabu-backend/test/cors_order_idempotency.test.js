@@ -64,7 +64,7 @@ const runPreflightRequest = ({
 
 const runSuite = async () => {
   console.log('================================================================');
-  console.log('  BENTO BABU — CORS PREFLIGHT & ORDER IDEMPOTENCY TEST SUITE    ');
+  console.log('  BentoBabu — CORS PREFLIGHT & ORDER IDEMPOTENCY TEST SUITE    ');
   console.log('================================================================\n');
 
   let passed = 0;

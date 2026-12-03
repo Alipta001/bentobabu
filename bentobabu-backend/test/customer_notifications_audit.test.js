@@ -27,7 +27,7 @@ function createMockRes() {
 
 async function runTests() {
   console.log('\n================================================================');
-  console.log('   BENTO BABU — CUSTOMER NOTIFICATIONS AUDIT TEST SUITE         ');
+  console.log('   BentoBabu — CUSTOMER NOTIFICATIONS AUDIT TEST SUITE         ');
   console.log('================================================================\n');
 
   await connectDB();

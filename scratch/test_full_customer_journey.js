@@ -193,7 +193,7 @@ async function runSuite() {
     // Step 4: Address CRUD & Persistence
     // -------------------------------------------------------------
     const addressData = {
-      fullName: 'Bento Babu QA Tester',
+      fullName: 'BentoBabu QA Tester',
       phone: testUser.phone,
       addressLine: 'Flat 402, Lotus Grand Residences, Barrackpore',
       landmark: 'Near Barrackpore Railway Station',

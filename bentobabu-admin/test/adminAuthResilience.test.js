@@ -36,7 +36,7 @@ function createStorage() {
 
 async function runTests() {
   console.log("\n================================================================");
-  console.log("   BENTO BABU ADMIN — AUTH RESILIENCE REGRESSION SUITE          ");
+  console.log("   BentoBabu ADMIN — AUTH RESILIENCE REGRESSION SUITE          ");
   console.log("================================================================\n");
 
   const storage = createStorage();

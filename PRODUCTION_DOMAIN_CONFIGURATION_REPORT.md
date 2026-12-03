@@ -146,7 +146,7 @@ NEXT_PUBLIC_RAZORPAY_KEY_ID=rzp_live_YourLiveRazorpayKeyId
 ```env
 NEXT_PUBLIC_API_URL=https://api.bentobabu.com/api/v1
 NEXT_PUBLIC_STOREFRONT_URL=https://bentobabu.com
-NEXT_PUBLIC_APP_NAME="Bento Babu Admin"
+NEXT_PUBLIC_APP_NAME="BentoBabu Admin"
 NEXT_PUBLIC_ENVIRONMENT=production
 ```
 

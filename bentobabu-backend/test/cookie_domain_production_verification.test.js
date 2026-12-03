@@ -58,7 +58,7 @@ function createMockResponse() {
 
 async function runTests() {
   console.log('================================================================');
-  console.log('  BENTO BABU — PRODUCTION COOKIE DOMAIN VERIFICATION SUITE       ');
+  console.log('  BentoBabu — PRODUCTION COOKIE DOMAIN VERIFICATION SUITE       ');
   console.log('================================================================\n');
 
   let passed = 0;

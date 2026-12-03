@@ -77,7 +77,7 @@ class MockSessionStorage {
 
 async function runSuite() {
   console.log('================================================================');
-  console.log(' BENTO BABU — SIGNUP & OTP VERIFICATION REDIRECT TEST SUITE');
+  console.log(' BentoBabu — SIGNUP & OTP VERIFICATION REDIRECT TEST SUITE');
   console.log('================================================================\n');
 
   let passed = 0;

@@ -66,7 +66,7 @@ async function invokeAuth(req) {
 
 async function runTests() {
   console.log('\n================================================================');
-  console.log('   BENTO BABU — PHASE 3 F2 AUTH CACHE VERIFICATION SUITE        ');
+  console.log('   BentoBabu — PHASE 3 F2 AUTH CACHE VERIFICATION SUITE        ');
   console.log('================================================================\n');
 
   await connectDB();

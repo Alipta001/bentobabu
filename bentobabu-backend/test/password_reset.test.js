@@ -55,7 +55,7 @@ function extractOtpFromZeptoPayload(payloadStr) {
 
 async function runTests() {
   console.log('\n================================================================');
-  console.log('   BENTO BABU — PASSWORD RESET (ZOHO MAIL + OTP) TEST SUITE     ');
+  console.log('   BentoBabu — PASSWORD RESET (ZOHO MAIL + OTP) TEST SUITE     ');
   console.log('================================================================\n');
 
   await connectDB();

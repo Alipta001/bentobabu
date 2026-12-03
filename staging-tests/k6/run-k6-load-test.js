@@ -180,7 +180,7 @@ async function main() {
     const timeout = setTimeout(() => reject(new Error('Server failed to start within 10s')), 10000);
     serverProcess.stdout.on('data', (d) => {
       const msg = d.toString();
-      if (msg.includes('running on') || msg.includes('Bento Babu backend')) {
+      if (msg.includes('running on') || msg.includes('BentoBabu backend')) {
         clearTimeout(timeout);
         resolve();
       }
@@ -278,7 +278,7 @@ async function main() {
 
   // Print Final Summary Matrix
   console.log('========================================================================================================');
-  console.log('                             BENTO BABU PHASE 1 LOAD TESTING RESULTS MATRIX                             ');
+  console.log('                             BentoBabu PHASE 1 LOAD TESTING RESULTS MATRIX                             ');
   console.log('========================================================================================================');
   console.log('| VUs | Total Reqs | Throughput |   p50   |   p90   |   p95   |   p99   | Err Rate | Peak CPU | Peak RAM  | Status |');
   console.log('|-----|------------|------------|---------|---------|---------|---------|----------|----------|-----------|--------|');

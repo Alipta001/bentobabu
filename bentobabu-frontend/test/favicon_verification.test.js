@@ -24,7 +24,7 @@ const PUBLIC_DIR = path.join(FRONTEND_DIR, 'public');
 
 async function runTests() {
   console.log('================================================================');
-  console.log('  BENTO BABU — GOOGLE SEARCH FAVICON VERIFICATION SUITE         ');
+  console.log('  BentoBabu — GOOGLE SEARCH FAVICON VERIFICATION SUITE         ');
   console.log('================================================================\n');
 
   let passed = 0;

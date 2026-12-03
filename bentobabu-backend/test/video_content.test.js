@@ -50,7 +50,7 @@ const makeRequest = (options, postData = null) => {
 
 const runVideoAudit = async () => {
   console.log('================================================================');
-  console.log('   BENTO BABU — YOUTUBE VIDEO LIBRARY & DISCOVERY TEST SUITE   ');
+  console.log('   BentoBabu — YOUTUBE VIDEO LIBRARY & DISCOVERY TEST SUITE   ');
   console.log('================================================================\n');
 
   let passed = 0;

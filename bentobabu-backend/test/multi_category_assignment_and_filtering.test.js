@@ -38,7 +38,7 @@ function createMockRes() {
 
 async function runTests() {
   console.log('\n================================================================');
-  console.log('   BENTO BABU — MULTI-CATEGORY ASSIGNMENT & FILTERING SUITE     ');
+  console.log('   BentoBabu — MULTI-CATEGORY ASSIGNMENT & FILTERING SUITE     ');
   console.log('================================================================\n');
 
   // Use staging database for isolated testing

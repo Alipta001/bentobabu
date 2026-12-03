@@ -39,7 +39,7 @@ const { globalRateLimiter, authRateLimiter } = require('../app/middleware/rateLi
 
 const run = async () => {
   console.log('================================================================');
-  console.log('   BENTO BABU — UPSTASH & REDIS IMPLEMENTATION VERIFICATION     ');
+  console.log('   BentoBabu — UPSTASH & REDIS IMPLEMENTATION VERIFICATION     ');
   console.log('================================================================\n');
 
   let passed = 0;

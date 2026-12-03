@@ -105,7 +105,7 @@ const makeRequest = ({ method, path, headers = {}, body = null }) => {
 
 const runTests = async () => {
   console.log('====================================================');
-  console.log('   BENTO BABU BACKEND - PHASE 6 VERIFICATION SUITE  ');
+  console.log('   BentoBabu BACKEND - PHASE 6 VERIFICATION SUITE  ');
   console.log('====================================================\n');
 
   let passed = 0;

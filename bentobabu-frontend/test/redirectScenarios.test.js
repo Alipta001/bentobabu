@@ -82,7 +82,7 @@ function buildRegisterUrl(returnTo) {
 
 async function runTests() {
   console.log("================================================================");
-  console.log("   BENTO BABU — POST-LOGIN RETURN URL & REDIRECT TEST SUITE     ");
+  console.log("   BentoBabu — POST-LOGIN RETURN URL & REDIRECT TEST SUITE     ");
   console.log("================================================================\n");
 
   let passed = 0;

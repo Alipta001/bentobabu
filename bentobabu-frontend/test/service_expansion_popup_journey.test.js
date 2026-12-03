@@ -86,7 +86,7 @@ async function clientCheckServiceability(pincode, mockBackendFetcher) {
 
 async function runTests() {
   console.log('\n================================================================');
-  console.log('   BENTO BABU — SERVICE EXPANSION VOTING POPUP JOURNEY TESTS    ');
+  console.log('   BentoBabu — SERVICE EXPANSION VOTING POPUP JOURNEY TESTS    ');
   console.log('================================================================\n');
 
   const MONGO_URI =

@@ -331,7 +331,7 @@ const startServer = async (port = env.port, host = env.host) => {
         if (err) return reject(err);
         const actualPort = server.address().port;
         const currentMode = process.env.NODE_ENV || 'development';
-        console.log(`[Server] Bento Babu backend running on http://${host}:${actualPort} in ${currentMode} mode.`);
+        console.log(`[Server] BentoBabu backend running on http://${host}:${actualPort} in ${currentMode} mode.`);
         if (currentMode !== 'production' && (process.env.RENDER || !['localhost', '127.0.0.1'].includes(host))) {
           console.warn(`[Server] WARNING: NODE_ENV is set to '${currentMode}'. Configure NODE_ENV=production in Render environment variables to enforce production security.`);
         }

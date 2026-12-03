@@ -91,7 +91,7 @@ const makeRequest = (options, postData = null) => {
 
 const runTests = async () => {
   console.log('====================================================');
-  console.log('   BENTO BABU BACKEND - PHASE 4 CATALOG VERIFICATION ');
+  console.log('   BentoBabu BACKEND - PHASE 4 CATALOG VERIFICATION ');
   console.log('====================================================\n');
 
   let passed = 0;

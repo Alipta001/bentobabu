@@ -91,7 +91,7 @@ const makeJsonRequest = (options, postData = null) => {
 
 const runTests = async () => {
   console.log('================================================================');
-  console.log('   BENTO BABU — CLOUDINARY UPLOAD & ERROR HANDLING VERIFICATION ');
+  console.log('   BentoBabu — CLOUDINARY UPLOAD & ERROR HANDLING VERIFICATION ');
   console.log('================================================================\n');
 
   let passed = 0;

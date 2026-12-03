@@ -39,7 +39,7 @@ async function callHandler(handler, query = {}) {
 
 async function runTests() {
   console.log('\n================================================================');
-  console.log('   BENTO BABU — PHASE 3 F5 ADMIN DASHBOARD VERIFICATION SUITE   ');
+  console.log('   BentoBabu — PHASE 3 F5 ADMIN DASHBOARD VERIFICATION SUITE   ');
   console.log('================================================================\n');
 
   await connectDB();

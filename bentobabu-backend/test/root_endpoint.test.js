@@ -40,7 +40,7 @@ const makeRequest = (options, postData = null) => {
 
 const runTests = async () => {
   console.log('====================================================');
-  console.log('   BENTO BABU - ROOT ENDPOINT VERIFICATION SUITE   ');
+  console.log('   BentoBabu - ROOT ENDPOINT VERIFICATION SUITE   ');
   console.log('====================================================\n');
 
   let serverInstance = null;

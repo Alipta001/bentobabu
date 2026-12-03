@@ -112,7 +112,7 @@ const waitForNotification = async (query, maxMs = 5000) => {
 
 const runTests = async () => {
   console.log('====================================================');
-  console.log('   BENTO BABU BACKEND - PHASE 8 VERIFICATION SUITE  ');
+  console.log('   BentoBabu BACKEND - PHASE 8 VERIFICATION SUITE  ');
   console.log('====================================================\n');
 
   let passed = 0;

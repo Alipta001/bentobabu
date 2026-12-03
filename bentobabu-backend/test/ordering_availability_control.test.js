@@ -75,7 +75,7 @@ const makeMockRequest = (reqOptions, dispatchFn) => {
 
 const runTests = async () => {
   console.log('================================================================');
-  console.log('  BENTO BABU — LIVE ORDERING AVAILABILITY CONTROL TEST SUITE    ');
+  console.log('  BentoBabu — LIVE ORDERING AVAILABILITY CONTROL TEST SUITE    ');
   console.log('================================================================\n');
 
   let passed = 0;

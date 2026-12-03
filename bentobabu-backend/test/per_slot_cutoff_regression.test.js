@@ -37,7 +37,7 @@ function createMockRes() {
 
 async function runTests() {
   console.log('\n================================================================');
-  console.log('   BENTO BABU — PER-SLOT CUTOFF REGRESSION TEST SUITE           ');
+  console.log('   BentoBabu — PER-SLOT CUTOFF REGRESSION TEST SUITE           ');
   console.log('================================================================\n');
 
   await connectDB();

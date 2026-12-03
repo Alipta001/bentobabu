@@ -85,11 +85,11 @@ class SettingsController {
         'Chandanpukur (Nonachandanpukur) Bazar, Barrackpore, West Bengal - 700122, India';
 
       const data = {
-        name: settings.BUSINESS_NAME || 'Bento Babu',
-        businessName: settings.BUSINESS_NAME || 'Bento Babu',
+        name: settings.BUSINESS_NAME || 'BentoBabu',
+        businessName: settings.BUSINESS_NAME || 'BentoBabu',
         tagline: 'Pure Ingredients, Mindful Nutrition',
         description:
-          'Bento Babu brings gourmet healthy eating to fitness enthusiasts, mindful families, growing kids, and active seniors. Prepared daily with farm-fresh produce and zero preservatives.',
+          'BentoBabu brings gourmet healthy eating to fitness enthusiasts, mindful families, growing kids, and active seniors. Prepared daily with farm-fresh produce and zero preservatives.',
         contact: {
           email: settings.SUPPORT_EMAIL || 'bentobabuofficial@gmail.com',
           phone: settings.SUPPORT_PHONE || '+91 8584085669',

@@ -15,7 +15,7 @@ interface AdminShellProps {
 
 export function AdminShell({
   children,
-  title = "Bento Babu Administration",
+  title = "BentoBabu Administration",
   subtitle,
 }: AdminShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);

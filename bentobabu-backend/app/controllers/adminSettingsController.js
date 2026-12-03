@@ -2,7 +2,7 @@ const { SystemSetting } = require('../models');
 const { redisDel } = require('../config/redis');
 
 const DEFAULT_SETTINGS = {
-  BUSINESS_NAME: 'Bento Babu',
+  BUSINESS_NAME: 'BentoBabu',
   SUPPORT_EMAIL: 'bentobabuofficial@gmail.com',
   SUPPORT_PHONE: '+91 8584085669',
   SUPPORT_WHATSAPP: '+91 8584085669',

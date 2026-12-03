@@ -50,7 +50,7 @@ const makeRequest = (options, postData = null) => {
 
 const runDeliveryOnboardingAudit = async () => {
   console.log('================================================================');
-  console.log('   BENTO BABU — DELIVERY PARTNER ONBOARDING TEST SUITE          ');
+  console.log('   BentoBabu — DELIVERY PARTNER ONBOARDING TEST SUITE          ');
   console.log('================================================================\n');
 
   let passed = 0;

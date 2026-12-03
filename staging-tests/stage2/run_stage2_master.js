@@ -62,7 +62,7 @@ function resolveStagingMongoUri() {
 
 async function main() {
   console.log('====================================================================================');
-  console.log('  BENTO BABU — STAGE 2: IDEMPOTENCY, CONCURRENCY & ORDER LIFECYCLE TEST SUITE       ');
+  console.log('  BentoBabu — STAGE 2: IDEMPOTENCY, CONCURRENCY & ORDER LIFECYCLE TEST SUITE       ');
   console.log('====================================================================================\n');
 
   const stagingUri = resolveStagingMongoUri();
@@ -122,7 +122,7 @@ async function main() {
     const timeout = setTimeout(() => reject(new Error('Server failed to start within 25s')), 25000);
     serverProcess.stdout.on('data', (d) => {
       const msg = d.toString();
-      if (msg.includes('running on') || msg.includes('Bento Babu backend')) {
+      if (msg.includes('running on') || msg.includes('BentoBabu backend')) {
         clearTimeout(timeout);
         resolve();
       }
@@ -160,7 +160,7 @@ async function main() {
 
   // Print Structured Stage 2 Report
   console.log('========================================================================================================');
-  console.log('                             BENTO BABU STAGE 2 COMPREHENSIVE TEST RESULTS                              ');
+  console.log('                             BentoBabu STAGE 2 COMPREHENSIVE TEST RESULTS                              ');
   console.log('========================================================================================================');
   console.log('| Phase | Suite Name                                  | Passed | Failed | Total  | Status |');
   console.log('|-------|---------------------------------------------|--------|--------|--------|--------|');

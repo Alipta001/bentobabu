@@ -112,7 +112,7 @@ const extractOtpFromSms = (message) => {
 
 const runTests = async () => {
   console.log('================================================================');
-  console.log('  BENTO BABU — FINAL OTP SECURITY & RELIABILITY AUDIT SUITE     ');
+  console.log('  BentoBabu — FINAL OTP SECURITY & RELIABILITY AUDIT SUITE     ');
   console.log('================================================================\n');
 
   let passed = 0;

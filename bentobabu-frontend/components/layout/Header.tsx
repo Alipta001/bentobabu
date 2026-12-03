@@ -306,7 +306,7 @@ export function Header() {
               href="/#why-choose-us"
               className="px-4 py-2 rounded-full text-xs font-semibold tracking-wide text-[#354B35] hover:bg-[#354B35]/8 hover:text-[#222922] transition-all"
             >
-              Why Bento Babu
+              Why BentoBabu
             </Link>
 
             <Link
@@ -520,7 +520,7 @@ export function Header() {
               className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-[#354B35] hover:bg-[#354B35]/8 transition-colors"
             >
               <BookOpen className="w-4 h-4" />
-              <span>Why Bento Babu</span>
+              <span>Why BentoBabu</span>
             </Link>
             <Link
               href="/videos"

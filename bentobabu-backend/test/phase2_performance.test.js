@@ -49,7 +49,7 @@ function createMockRes() {
 
 async function runTests() {
   console.log('\n================================================================');
-  console.log('   BENTO BABU — PHASE 2 BACKEND PERFORMANCE VERIFICATION SUITE  ');
+  console.log('   BentoBabu — PHASE 2 BACKEND PERFORMANCE VERIFICATION SUITE  ');
   console.log('================================================================\n');
 
   await connectDB();

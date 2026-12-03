@@ -30,7 +30,7 @@ function createMockRes() {
 
 async function runTests() {
   console.log('\n================================================================');
-  console.log('   BENTO BABU — DELIVERY OTP EMAIL (ZOHO) TEST SUITE            ');
+  console.log('   BentoBabu — DELIVERY OTP EMAIL (ZOHO) TEST SUITE            ');
   console.log('================================================================\n');
 
   await connectDB();

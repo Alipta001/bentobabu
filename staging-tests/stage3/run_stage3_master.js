@@ -85,7 +85,7 @@ function spawnServer(port, stagingUri) {
     );
     serverProcess.stdout.on('data', (d) => {
       const msg = d.toString();
-      if (msg.includes('running on') || msg.includes('Bento Babu backend')) {
+      if (msg.includes('running on') || msg.includes('BentoBabu backend')) {
         clearTimeout(timeout);
         resolve(serverProcess);
       }
@@ -101,7 +101,7 @@ function spawnServer(port, stagingUri) {
 
 async function main() {
   console.log('====================================================================================');
-  console.log('  BENTO BABU — STAGE 3: NETWORK RESILIENCE, RECOVERY & PRODUCTION STABILITY         ');
+  console.log('  BentoBabu — STAGE 3: NETWORK RESILIENCE, RECOVERY & PRODUCTION STABILITY         ');
   console.log('====================================================================================\n');
 
   const stagingUri = resolveStagingMongoUri();
@@ -200,7 +200,7 @@ async function main() {
 
   // Print Structured Report Table
   console.log('========================================================================================================');
-  console.log('                             BENTO BABU STAGE 3 COMPREHENSIVE TEST RESULTS                              ');
+  console.log('                             BentoBabu STAGE 3 COMPREHENSIVE TEST RESULTS                              ');
   console.log('========================================================================================================');
   console.log('| Phase | Suite Name                                  | Passed | Failed | Total  | Status |');
   console.log('|-------|---------------------------------------------|--------|--------|--------|--------|');

@@ -78,7 +78,7 @@ const makeMockRequest = (reqOptions, dispatchFn) => {
 
 const runAudit = async () => {
   console.log('================================================================');
-  console.log('  BENTO BABU — PRE-PRODUCTION AUDIT VERIFICATION SUITE         ');
+  console.log('  BentoBabu — PRE-PRODUCTION AUDIT VERIFICATION SUITE         ');
   console.log('================================================================\n');
 
   let passed = 0;

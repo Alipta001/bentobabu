@@ -594,7 +594,7 @@ export const INITIAL_REVIEWS: Review[] = [
 ];
 
 export const INITIAL_SETTINGS: BusinessSettings = {
-  businessName: "Bento Babu",
+  businessName: "BentoBabu",
   tagline: "Pure Ingredients, Mindful Nutrition",
   supportEmail: "bentobabuofficial@gmail.com",
   supportPhone: "+91 85840 85669",

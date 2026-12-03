@@ -41,7 +41,7 @@ export interface BackendSystemSettings {
 }
 
 const mapSettings = (s: BackendSystemSettings): BusinessSettings => ({
-  businessName: s.BUSINESS_NAME || "Bento Babu",
+  businessName: s.BUSINESS_NAME || "BentoBabu",
   tagline: "Mindful Indian Bento & Clean Meal Boxes",
   supportEmail: s.SUPPORT_EMAIL || "bentobabuofficial@gmail.com",
   supportPhone: s.SUPPORT_PHONE || "+91 8584085669",

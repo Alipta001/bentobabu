@@ -74,7 +74,7 @@ async function getHomeData(): Promise<{
       fetch(`${apiUrl}/categories`, { next: { revalidate: 60 } }).then((r) =>
         r.ok ? r.json() : null
       ),
-      fetch(`${apiUrl}/products?limit=4`, { next: { revalidate: 60 } }).then((r) =>
+      fetch(`${apiUrl}/products?limit=100`, { next: { revalidate: 60 } }).then((r) =>
         r.ok ? r.json() : null
       ),
       fetch(`${apiUrl}/videos/featured?limit=3`, { next: { revalidate: 60 } }).then((r) =>
@@ -96,12 +96,17 @@ async function getHomeData(): Promise<{
     }
 
     let bestsellers: Product[] = INITIAL_PRODUCTS.slice(0, 4);
+    let reviewCandidateProducts: Product[] = bestsellers;
     if (bestsellersRes.status === "fulfilled" && bestsellersRes.value) {
       const d = bestsellersRes.value.data;
       if (Array.isArray(d?.products) && d.products.length > 0) {
-        bestsellers = d.products.map(normalizeProduct);
+        const allProducts = d.products.map(normalizeProduct);
+        bestsellers = allProducts.slice(0, 4);
+        reviewCandidateProducts = allProducts;
       } else if (Array.isArray(d) && d.length > 0) {
-        bestsellers = d.map(normalizeProduct).slice(0, 4);
+        const allProducts = d.map(normalizeProduct);
+        bestsellers = allProducts.slice(0, 4);
+        reviewCandidateProducts = allProducts;
       }
     }
 
@@ -120,48 +125,58 @@ async function getHomeData(): Promise<{
       brand = mergeBrandConfig(settingsRes.value.data);
     }
 
-    // Fetch real approved customer reviews from existing product review endpoint
+    // Fetch real approved customer reviews from existing product review endpoint across active products
     let reviews: HomeReviewItem[] = [];
-    if (bestsellers.length > 0) {
-      const reviewResults = await Promise.allSettled(
-        bestsellers.slice(0, 4).map(async (product) => {
-          const res = await fetch(
-            `${apiUrl}/reviews/product/${encodeURIComponent(product.id)}?limit=3&sort=highest`,
-            { next: { revalidate: 60 } }
-          );
-          if (!res.ok) return [];
-          const json = await res.json();
-          const list = json?.data?.reviews;
-          if (!Array.isArray(list)) return [];
-          return list
-            .filter(
-              (r): r is {
-                id?: string;
-                _id?: string;
-                authorName?: string;
-                rating?: number;
-                title?: string;
-                comment: string;
-                isVerifiedPurchase?: boolean;
-              } => Boolean(r && typeof r === "object" && typeof (r as { comment?: unknown }).comment === "string" && (r as { comment: string }).comment.trim())
-            )
-            .map((r): HomeReviewItem => ({
-              id: String(r.id || r._id || ""),
-              authorName: typeof r.authorName === "string" ? r.authorName : undefined,
-              rating: typeof r.rating === "number" ? r.rating : undefined,
-              title: typeof r.title === "string" ? r.title : undefined,
-              comment: r.comment.trim(),
-              productName: product.name,
-              isVerifiedPurchase: Boolean(r.isVerifiedPurchase),
-            }));
-        })
-      );
+    if (reviewCandidateProducts.length > 0) {
+      const BATCH_SIZE = 4;
+      const MAX_HOME_REVIEWS = 12;
+      for (
+        let i = 0;
+        i < reviewCandidateProducts.length && reviews.length < MAX_HOME_REVIEWS;
+        i += BATCH_SIZE
+      ) {
+        const batch = reviewCandidateProducts.slice(i, i + BATCH_SIZE);
+        const reviewResults = await Promise.allSettled(
+          batch.map(async (product) => {
+            const res = await fetch(
+              `${apiUrl}/reviews/product/${encodeURIComponent(product.id)}?limit=3&sort=highest`,
+              { next: { revalidate: 60 } }
+            );
+            if (!res.ok) return [];
+            const json = await res.json();
+            const list = json?.data?.reviews;
+            if (!Array.isArray(list)) return [];
+            return list
+              .filter(
+                (r): r is {
+                  id?: string;
+                  _id?: string;
+                  authorName?: string;
+                  rating?: number;
+                  title?: string;
+                  comment: string;
+                  isVerifiedPurchase?: boolean;
+                } => Boolean(r && typeof r === "object" && typeof (r as { comment?: unknown }).comment === "string" && (r as { comment: string }).comment.trim())
+              )
+              .map((r): HomeReviewItem => ({
+                id: String(r.id || r._id || ""),
+                authorName: typeof r.authorName === "string" ? r.authorName : undefined,
+                rating: typeof r.rating === "number" ? r.rating : undefined,
+                title: typeof r.title === "string" ? r.title : undefined,
+                comment: r.comment.trim(),
+                productName: product.name,
+                isVerifiedPurchase: Boolean(r.isVerifiedPurchase),
+              }));
+          })
+        );
 
-      for (const result of reviewResults) {
-        if (result.status === "fulfilled" && Array.isArray(result.value)) {
-          reviews.push(...result.value);
+        for (const result of reviewResults) {
+          if (result.status === "fulfilled" && Array.isArray(result.value)) {
+            reviews.push(...result.value);
+          }
         }
       }
+      reviews = reviews.slice(0, MAX_HOME_REVIEWS);
     }
 
     const isDevelopment = process.env.NODE_ENV === "development";
@@ -183,7 +198,7 @@ async function getHomeData(): Promise<{
 
 const faqs = [
   {
-    q: "How does Bento Babu ensure fresh, preservative-free meals?",
+    q: "How does BentoBabu ensure fresh, preservative-free meals?",
     a: "All vegetables, grains, and meats are sourced daily before 5:00 AM from verified local farm partners. Meals are cooked in small, controlled batches right before dispatch in our sterilized, temperature-regulated kitchen. We never use artificial colors, chemical preservatives, or refined seed oils.",
   },
   {
@@ -449,7 +464,7 @@ export default async function HomePage() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="max-w-3xl mx-auto text-center space-y-3 mb-16">
               <span className="text-xs uppercase font-bold tracking-widest text-[#DFC89B]">
-                The Bento Babu Promise
+                The BentoBabu Promise
               </span>
               <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white">
                 Clean Eating Should Feel Like a Celebration
@@ -643,7 +658,7 @@ export default async function HomePage() {
                   Loved by Mindful Eaters
                 </h2>
                 <p className="text-sm text-[#4A584A] max-w-xl mx-auto">
-                  Real feedback from customers enjoying fresh, preservative-free Bento Babu meals.
+                  Real feedback from customers enjoying fresh, preservative-free BentoBabu meals.
                 </p>
               </div>
 

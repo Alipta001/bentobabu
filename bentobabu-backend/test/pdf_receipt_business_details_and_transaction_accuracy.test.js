@@ -73,7 +73,7 @@ function extractTextFromPdf(pdfBuffer) {
 
 async function runTests() {
   console.log('================================================================');
-  console.log('  BENTO BABU — PDF RECEIPT ACCURACY & AUDIT VERIFICATION        ');
+  console.log('  BentoBabu — PDF RECEIPT ACCURACY & AUDIT VERIFICATION        ');
   console.log('================================================================\n');
 
   let passed = 0;

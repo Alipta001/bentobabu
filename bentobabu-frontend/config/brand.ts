@@ -45,13 +45,13 @@ export interface BrandConfig {
 }
 
 export const brandConfig: BrandConfig = {
-  name: "Bento Babu",
+  name: "BentoBabu",
   tagline: "Pure Ingredients, Mindful Nutrition",
   shortDescription: "Chef-crafted healthy meals, balanced bowls, and clean nourishment delivered fresh.",
   description:
-    "Bento Babu brings gourmet healthy eating to fitness enthusiasts, mindful families, growing kids, and active seniors. Prepared daily with farm-fresh produce and zero preservatives.",
+    "BentoBabu brings gourmet healthy eating to fitness enthusiasts, mindful families, growing kids, and active seniors. Prepared daily with farm-fresh produce and zero preservatives.",
   logo: {
-    text: "Bento Babu",
+    text: "BentoBabu",
     subtext: "Mindful Kitchen",
     imagePath: "/bentobabu_logo.png",
   },

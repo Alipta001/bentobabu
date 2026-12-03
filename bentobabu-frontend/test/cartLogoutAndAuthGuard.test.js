@@ -35,7 +35,7 @@ function createStorage() {
 
 async function runTests() {
   console.log("\n================================================================");
-  console.log("   BENTO BABU CUSTOMER — CART LOGOUT & AUTH GUARD TESTS         ");
+  console.log("   BentoBabu CUSTOMER — CART LOGOUT & AUTH GUARD TESTS         ");
   console.log("================================================================\n");
 
   const storage = createStorage();

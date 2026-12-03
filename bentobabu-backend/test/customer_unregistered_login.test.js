@@ -43,7 +43,7 @@ async function callLogin(body, headers = {}) {
 
 async function runTests() {
   console.log('\n================================================================');
-  console.log('   BENTO BABU — CUSTOMER UNREGISTERED LOGIN TEST SUITE          ');
+  console.log('   BentoBabu — CUSTOMER UNREGISTERED LOGIN TEST SUITE          ');
   console.log('================================================================\n');
 
   await connectDB();

@@ -39,7 +39,7 @@ function createMockRes() {
 
 async function runTests() {
   console.log('\n================================================================');
-  console.log('   BENTO BABU — NEXT-DAY SLOT SERVICE DATE & INVENTORY SUITE    ');
+  console.log('   BentoBabu — NEXT-DAY SLOT SERVICE DATE & INVENTORY SUITE    ');
   console.log('================================================================\n');
 
   await connectDB();

@@ -115,7 +115,7 @@ const extractCookieAttributes = (res, cookieName) => {
 
 const runSuite = async () => {
   console.log('\n================================================================');
-  console.log('   BENTO BABU — SECURE HTTPONLY COOKIES & REDIS TEST SUITE      ');
+  console.log('   BentoBabu — SECURE HTTPONLY COOKIES & REDIS TEST SUITE      ');
   console.log('================================================================\n');
 
   let passed = 0;

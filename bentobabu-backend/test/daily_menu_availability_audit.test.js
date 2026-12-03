@@ -41,7 +41,7 @@ function createNextCapture() {
 
 async function runTests() {
   console.log('\n================================================================');
-  console.log('   BENTO BABU — DAILY MENU AVAILABILITY AUDIT TEST SUITE       ');
+  console.log('   BentoBabu — DAILY MENU AVAILABILITY AUDIT TEST SUITE       ');
   console.log('================================================================\n');
 
   await connectDB();

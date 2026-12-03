@@ -57,7 +57,7 @@ function createMockRes() {
 
 async function runTests() {
   console.log('\n================================================================');
-  console.log('   BENTO BABU — LAUNCH PERFORMANCE REMEDIATION TEST SUITE       ');
+  console.log('   BentoBabu — LAUNCH PERFORMANCE REMEDIATION TEST SUITE       ');
   console.log('================================================================\n');
 
   await connectDB();

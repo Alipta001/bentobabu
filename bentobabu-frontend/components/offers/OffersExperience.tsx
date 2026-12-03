@@ -501,7 +501,7 @@ export function OffersExperience({
                 href="/#why-choose-us"
                 className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full border border-[#354B35]/25 hover:border-[#354B35] text-[#354B35] text-xs sm:text-sm font-semibold transition-all duration-300 bg-white/80 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B99A60] focus-visible:ring-offset-2"
               >
-                <span>Why Bento Babu</span>
+                <span>Why BentoBabu</span>
               </Link>
             </div>
           </div>

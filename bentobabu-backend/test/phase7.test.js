@@ -94,7 +94,7 @@ const makeRequest = ({ method, path, headers = {}, body = null }) => {
 
 const runTests = async () => {
   console.log('====================================================');
-  console.log('   BENTO BABU BACKEND - PHASE 7 VERIFICATION SUITE  ');
+  console.log('   BentoBabu BACKEND - PHASE 7 VERIFICATION SUITE  ');
   console.log('====================================================\n');
 
   let passed = 0;
@@ -941,7 +941,7 @@ const runTests = async () => {
         headers: { Authorization: `Bearer ${adminToken}` },
       });
       assert.strictEqual(getRes.status, 200);
-      assert.strictEqual(getRes.body.data.settings.BUSINESS_NAME, 'Bento Babu');
+      assert.strictEqual(getRes.body.data.settings.BUSINESS_NAME, 'BentoBabu');
       assert.strictEqual(getRes.body.data.settings.ORDER_ACCEPTANCE_ENABLED, true);
 
       // 2. Reject unallowlisted key
@@ -962,7 +962,7 @@ const runTests = async () => {
         path: '/api/v1/admin/settings',
         headers: { Authorization: `Bearer ${adminToken}` },
         body: {
-          BUSINESS_NAME: 'Bento Babu Express Barrackpore',
+          BUSINESS_NAME: 'BentoBabu Express Barrackpore',
           SUPPORT_PHONE: '9830123456',
           DEFAULT_DELIVERY_FEE: 40,
         },
@@ -970,7 +970,7 @@ const runTests = async () => {
       assert.strictEqual(updateRes.status, 200);
       assert.strictEqual(
         updateRes.body.data.settings.BUSINESS_NAME,
-        'Bento Babu Express Barrackpore'
+        'BentoBabu Express Barrackpore'
       );
       assert.strictEqual(updateRes.body.data.settings.DEFAULT_DELIVERY_FEE, 40);
     });

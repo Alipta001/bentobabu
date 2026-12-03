@@ -30,7 +30,7 @@ function createMockRes() {
 
 async function runTests() {
   console.log('\n================================================================');
-  console.log('   BENTO BABU — 1440-MINUTE DELIVERY CUTOFF TEST SUITE          ');
+  console.log('   BentoBabu — 1440-MINUTE DELIVERY CUTOFF TEST SUITE          ');
   console.log('================================================================\n');
 
   await connectDB();

@@ -44,7 +44,7 @@ export default function AdminLoginPage() {
           <div className="relative h-20 sm:h-24 w-auto flex items-center justify-center mb-3">
             <Image
               src="/bentobabu_logo.png"
-              alt="Bento Babu"
+              alt="BentoBabu"
               width={260}
               height={130}
               className="h-20 sm:h-24 w-auto max-w-[280px] object-contain drop-shadow-xs"
@@ -154,7 +154,7 @@ export default function AdminLoginPage() {
         </div>
 
         <p className="text-center text-[11px] text-[#354B35]/60 mt-6">
-          © {new Date().getFullYear()} Bento Babu Cloud Kitchens Pvt. Ltd. All rights reserved.
+          © {new Date().getFullYear()} BentoBabu Cloud Kitchens Pvt. Ltd. All rights reserved.
         </p>
       </div>
     </div>

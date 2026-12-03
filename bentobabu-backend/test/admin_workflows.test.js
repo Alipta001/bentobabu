@@ -50,7 +50,7 @@ const makeRequest = (options, postData = null) => {
 
 const runAudit = async () => {
   console.log('================================================================');
-  console.log('   BENTO BABU — ADMIN BACKEND API & WORKFLOW AUDIT SUITE       ');
+  console.log('   BentoBabu — ADMIN BACKEND API & WORKFLOW AUDIT SUITE       ');
   console.log('================================================================\n');
 
   let passed = 0;
@@ -704,7 +704,7 @@ const runAudit = async () => {
       channel: 'EMAIL',
       eventType: 'ORDER_CONFIRMED',
       recipient: customerUser.email,
-      message: 'Your Bento Babu order has been confirmed and is being prepared.',
+      message: 'Your BentoBabu order has been confirmed and is being prepared.',
       status: 'FAILED',
       errorMessage: 'SMTP connection timeout test simulate',
       retryCount: 0,

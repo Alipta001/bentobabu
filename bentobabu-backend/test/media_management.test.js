@@ -83,7 +83,7 @@ const createMultipartBody = (boundary, fields, files) => {
 
 const runMediaAudit = async () => {
   console.log('================================================================');
-  console.log('   BENTO BABU — MEDIA MANAGEMENT TEST SUITE                    ');
+  console.log('   BentoBabu — MEDIA MANAGEMENT TEST SUITE                    ');
   console.log('   Cloudinary (Images) + Cloudflare R2 (Videos) Integration    ');
   console.log('================================================================\n');
 

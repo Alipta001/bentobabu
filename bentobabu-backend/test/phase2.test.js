@@ -49,7 +49,7 @@ const expectValidationError = async (doc, path = null) => {
 
 const runTests = async () => {
   console.log('====================================================');
-  console.log('   BENTO BABU BACKEND - PHASE 2 MODEL VERIFICATION  ');
+  console.log('   BentoBabu BACKEND - PHASE 2 MODEL VERIFICATION  ');
   console.log('====================================================\n');
 
   let passed = 0;

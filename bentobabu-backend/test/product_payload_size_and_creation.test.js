@@ -45,7 +45,7 @@ function createMockRes() {
 
 async function runTests() {
   console.log('\n================================================================');
-  console.log('   BENTO BABU — PRODUCT PAYLOAD SIZE & CREATION TEST SUITE      ');
+  console.log('   BentoBabu — PRODUCT PAYLOAD SIZE & CREATION TEST SUITE      ');
   console.log('================================================================\n');
 
   const mongoUri = process.env.MONGODB_URI.replace(/\/bentobabu[a-z_]*\?/, '/bentobabu_staging?');

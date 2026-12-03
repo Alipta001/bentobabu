@@ -69,11 +69,11 @@ export function AdminSidebar({ mobileOpen, onCloseMobile }: AdminSidebarProps) {
     <div className="flex flex-col h-full bg-[#1E2B1E] text-[#EDE8DE] border-r border-[#2C3E2C]">
       {/* Brand Header */}
       <div className="p-4 sm:p-5 border-b border-[#2C3E2C] flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-2.5 group" aria-label="Bento Babu Kitchen Admin">
+        <Link href="/" className="flex items-center gap-2.5 group" aria-label="BentoBabu Kitchen Admin">
           <div className="relative h-10 px-2.5 py-1 rounded-xl bg-[#F7F3EA] shadow-xs flex items-center group-hover:scale-102 transition-transform">
             <Image
               src="/bentobabu_logo.png"
-              alt="Bento Babu"
+              alt="BentoBabu"
               width={160}
               height={80}
               className="h-full w-auto max-w-[140px] object-contain"

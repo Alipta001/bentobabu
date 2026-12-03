@@ -38,7 +38,7 @@ async function getCsrfToken() {
 
 async function runAllTests() {
   console.log('================================================================');
-  console.log('   BENTO BABU — STATELESS JWT ARCHITECTURE VERIFICATION         ');
+  console.log('   BentoBabu — STATELESS JWT ARCHITECTURE VERIFICATION         ');
   console.log('================================================================\n');
 
   const csrf = await getCsrfToken();

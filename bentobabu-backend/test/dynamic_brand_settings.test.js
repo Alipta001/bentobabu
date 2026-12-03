@@ -326,7 +326,7 @@ async function runTests() {
       const updateReq = {
         body: {
           settings: {
-            BUSINESS_NAME: 'Bento Babu Gourmet Kitchen',
+            BUSINESS_NAME: 'BentoBabu Gourmet Kitchen',
           },
         },
       };

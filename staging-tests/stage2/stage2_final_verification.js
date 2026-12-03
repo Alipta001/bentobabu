@@ -88,7 +88,7 @@ function spawnBackendServer(port, stagingUri) {
     );
     serverProcess.stdout.on('data', (d) => {
       const msg = d.toString();
-      if (msg.includes('running on') || msg.includes('Bento Babu backend')) {
+      if (msg.includes('running on') || msg.includes('BentoBabu backend')) {
         clearTimeout(timeout);
         resolve(serverProcess);
       }
@@ -104,7 +104,7 @@ function spawnBackendServer(port, stagingUri) {
 
 async function runVerification() {
   console.log('====================================================================================');
-  console.log('  BENTO BABU — STAGE 2 FINAL PRODUCTION-CRITICAL VERIFICATION SUITE                 ');
+  console.log('  BentoBabu — STAGE 2 FINAL PRODUCTION-CRITICAL VERIFICATION SUITE                 ');
   console.log('====================================================================================\n');
 
   const stagingUri = resolveStagingMongoUri();
@@ -899,7 +899,7 @@ async function runVerification() {
 
   // Summary
   console.log('========================================================================================================');
-  console.log('                 BENTO BABU STAGE 2 FINAL PRODUCTION-CRITICAL VERIFICATION RESULTS                     ');
+  console.log('                 BentoBabu STAGE 2 FINAL PRODUCTION-CRITICAL VERIFICATION RESULTS                     ');
   console.log('========================================================================================================');
   console.log('| Section               | Test Scenario                                    | Result | Remaining Risk    |');
   console.log('|-----------------------|--------------------------------------------------|--------|-------------------|');

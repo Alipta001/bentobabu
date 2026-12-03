@@ -45,7 +45,7 @@ function createMockRes() {
 
 async function runTests() {
   console.log('\n================================================================');
-  console.log('   BENTO BABU — SERVICE EXPANSION & BI DASHBOARD TEST SUITE     ');
+  console.log('   BentoBabu — SERVICE EXPANSION & BI DASHBOARD TEST SUITE     ');
   console.log('================================================================\n');
 
   await connectDB();
