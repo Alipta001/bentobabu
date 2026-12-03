@@ -413,7 +413,7 @@ function SettingsForm({ initialSettings }: { initialSettings: BusinessSettings }
               <Clock className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#354B35]/50" />
               <input
                 type="text"
-                placeholder="7:00 AM – 10:30 PM (Daily)"
+                placeholder="10:00 AM – 10:00 PM (Daily)"
                 value={formData.supportHours || ""}
                 onChange={(e) =>
                   setFormData({ ...formData, supportHours: e.target.value })

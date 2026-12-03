@@ -60,7 +60,7 @@ export const brandConfig: BrandConfig = {
     phone: "+91 85840 85669",
     whatsapp: "+91 85840 85669",
     address: "Chandanpukur (Nonachandanpukur) Bazar, Barrackpore, West Bengal - 700122, India",
-    operatingHours: "7:00 AM – 10:30 PM (Daily)",
+    operatingHours: "10:00 AM – 10:00 PM (Daily)",
   },
   social: {
     instagram: "https://instagram.com/bentobabu",

@@ -633,7 +633,7 @@ export default async function HomePage() {
                     <ArrowRight className="w-4 h-4" />
                   </Link>
                   <a
-                    href={`https://wa.me/${brand.contact.whatsapp.replace(/[^0-9]/g, "")}?text=Hi,%20I%20am%20interested%20in%20Bento%20Babu%20meal%20plans`}
+                    href={`https://wa.me/${brand.contact.whatsapp.replace(/[^0-9]/g, "")}?text=Hi,%20I%20am%20interested%20in%20BentoBabu%20meal%20plans`}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-2 px-6 py-3 rounded-full border border-white/30 text-white text-xs font-semibold hover:bg-white/10 transition-colors"

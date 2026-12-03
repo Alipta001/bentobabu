@@ -55,6 +55,44 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      name: "BentoBabu",
+      url: `${SITE_URL}/`,
+    },
+    {
+      "@type": "Organization",
+      name: "BentoBabu",
+      url: `${SITE_URL}/`,
+      logo: `${SITE_URL}${brandConfig.logo.imagePath}`,
+    },
+    {
+      "@type": "LocalBusiness",
+      name: "BentoBabu",
+      url: `${SITE_URL}/`,
+      openingHoursSpecification: [
+        {
+          "@type": "OpeningHoursSpecification",
+          dayOfWeek: [
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+            "Sunday",
+          ],
+          opens: "10:00",
+          closes: "22:00",
+        },
+      ],
+    },
+  ],
+};
+
 export default function RootLayout({
   children,
 }: {
@@ -63,6 +101,10 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full scroll-smooth">
       <body className="min-h-full flex flex-col font-sans bg-[#F7F3EA] text-[#222922] antialiased selection:bg-[#354B35] selection:text-white">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+        />
         <Providers>
           {children}
           <AnalyticsProvider />
