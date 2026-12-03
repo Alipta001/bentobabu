@@ -196,7 +196,7 @@ export function SignatureWelcomeOverlay() {
             autoPlay
             muted
             playsInline
-            preload="auto"
+            preload="metadata"
             onLoadedData={handleVideoFrameReady}
             onCanPlay={handleVideoFrameReady}
             onTimeUpdate={handleVideoTimeUpdate}

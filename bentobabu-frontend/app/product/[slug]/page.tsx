@@ -33,7 +33,7 @@ async function fetchProductServer(slug: string, date?: string): Promise<Product 
   }
 }
 
-async function fetchRelatedServer(product: Product): Promise<Product[]> {
+async function fetchProductPoolServer(): Promise<Product[]> {
   try {
     const res = await fetch(
       `${API_URL}/products?limit=100`,
@@ -42,8 +42,7 @@ async function fetchRelatedServer(product: Product): Promise<Product[]> {
     if (!res.ok) return [];
     const raw = await res.json();
     const list = Array.isArray(raw?.data) ? raw.data : raw?.data?.products || [];
-    const normalized = list.map(normalizeProduct);
-    return selectRelatedProducts(product, normalized, 8);
+    return list.map(normalizeProduct);
   } catch {
     return [];
   }
@@ -88,13 +87,16 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
   const { slug } = await params;
   const resolvedSearchParams = searchParams ? await searchParams : undefined;
   const deliveryDate = resolvedSearchParams?.date;
-  const product = await fetchProductServer(slug, deliveryDate);
+  const [product, productPool] = await Promise.all([
+    fetchProductServer(slug, deliveryDate),
+    fetchProductPoolServer(),
+  ]);
 
   if (!product) {
     notFound();
   }
 
-  const related = await fetchRelatedServer(product);
+  const related = selectRelatedProducts(product, productPool, 8);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F3EA]">

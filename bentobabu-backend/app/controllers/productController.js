@@ -363,33 +363,43 @@ class ProductController {
             ? req.query.date.trim()
             : getKolkataDateString();
 
-        const dailyMenu = await DailyMenu.findOne({ date: businessDate, isPublished: true }).lean();
-        const dailyMap = new Map();
-        const dailyUnavailableIds = [];
+        const dailyMenuPromise = DailyMenu.findOne({ date: businessDate, isPublished: true }).lean();
+        const buildDailyMenuState = (dailyMenu) => {
+          const dailyMap = new Map();
+          const dailyUnavailableIds = [];
 
-        if (dailyMenu && Array.isArray(dailyMenu.items)) {
-          dailyMenu.items.forEach((it) => {
-            const prodId = it.product?._id ? it.product._id.toString() : it.product?.toString();
-            if (prodId && mongoose.Types.ObjectId.isValid(prodId)) {
-              dailyMap.set(prodId, Boolean(it.isAvailable));
-              if (it.isAvailable === false) {
-                dailyUnavailableIds.push(new mongoose.Types.ObjectId(prodId));
+          if (dailyMenu && Array.isArray(dailyMenu.items)) {
+            dailyMenu.items.forEach((it) => {
+              const prodId = it.product?._id ? it.product._id.toString() : it.product?.toString();
+              if (prodId && mongoose.Types.ObjectId.isValid(prodId)) {
+                dailyMap.set(prodId, Boolean(it.isAvailable));
+                if (it.isAvailable === false) {
+                  dailyUnavailableIds.push(new mongoose.Types.ObjectId(prodId));
+                }
               }
-            }
-          });
-        }
+            });
+          }
+          return { dailyMap, dailyUnavailableIds };
+        };
+
+        let resolvedDailyState = null;
 
         // Explicit availability filter if requested by caller
-        if (req.query.isAvailable === 'true') {
-          filter.isAvailable = true;
-          if (dailyUnavailableIds.length > 0) {
-            filter._id = { $nin: dailyUnavailableIds };
-          }
-        } else if (req.query.isAvailable === 'false') {
-          if (dailyUnavailableIds.length > 0) {
-            filter.$or = [{ isAvailable: false }, { _id: { $in: dailyUnavailableIds } }];
+        if (req.query.isAvailable === 'true' || req.query.isAvailable === 'false') {
+          resolvedDailyState = buildDailyMenuState(await dailyMenuPromise);
+          const { dailyUnavailableIds } = resolvedDailyState;
+
+          if (req.query.isAvailable === 'true') {
+            filter.isAvailable = true;
+            if (dailyUnavailableIds.length > 0) {
+              filter._id = { $nin: dailyUnavailableIds };
+            }
           } else {
-            filter.isAvailable = false;
+            if (dailyUnavailableIds.length > 0) {
+              filter.$or = [{ isAvailable: false }, { _id: { $in: dailyUnavailableIds } }];
+            } else {
+              filter.isAvailable = false;
+            }
           }
         }
         // If req.query.isAvailable is not specified, all active products are returned so unavailable products
@@ -520,11 +530,17 @@ class ProductController {
         let total;
 
         if (searchQuery) {
-          const candidateProducts = await Product.find(filter)
-            .sort(sort)
-            .populate('category', 'name slug')
-            .populate('categories', 'name slug')
-            .lean();
+          const [candidateProducts, dailyMenuDoc] = await Promise.all([
+            Product.find(filter)
+              .sort(sort)
+              .populate('category', 'name slug')
+              .populate('categories', 'name slug')
+              .lean(),
+            resolvedDailyState ? Promise.resolve(null) : dailyMenuPromise,
+          ]);
+          if (!resolvedDailyState) {
+            resolvedDailyState = buildDailyMenuState(dailyMenuDoc);
+          }
           const rankedProducts = ProductController.searchAndRankProducts(
             candidateProducts,
             searchQuery
@@ -532,7 +548,7 @@ class ProductController {
           total = rankedProducts.length;
           rawProducts = rankedProducts.slice(skip, skip + limit);
         } else {
-          [rawProducts, total] = await Promise.all([
+          const [foundProducts, foundTotal, dailyMenuDoc] = await Promise.all([
             Product.find(filter)
               .sort(sort)
               .skip(skip)
@@ -541,8 +557,16 @@ class ProductController {
               .populate('categories', 'name slug')
               .lean(),
             Product.countDocuments(filter),
+            resolvedDailyState ? Promise.resolve(null) : dailyMenuPromise,
           ]);
+          if (!resolvedDailyState) {
+            resolvedDailyState = buildDailyMenuState(dailyMenuDoc);
+          }
+          rawProducts = foundProducts;
+          total = foundTotal;
         }
+
+        const { dailyMap } = resolvedDailyState;
 
         const products = rawProducts.map((p) => {
           const pIdStr = p._id ? p._id.toString() : '';
@@ -694,12 +718,16 @@ class ProductController {
         });
       }
 
-      const product = await Product.findOne({
-        slug: slug.toLowerCase().trim(),
-        isActive: true,
-      })
-        .populate('category', 'name slug')
-        .populate('categories', 'name slug');
+      // Fetch product details and target date's daily menu availability concurrently
+      const [product, dailyMenu] = await Promise.all([
+        Product.findOne({
+          slug: slug.toLowerCase().trim(),
+          isActive: true,
+        })
+          .populate('category', 'name slug')
+          .populate('categories', 'name slug'),
+        DailyMenu.findOne({ date: targetDate, isPublished: true }).lean(),
+      ]);
 
       if (!product) {
         return res.status(404).json({
@@ -707,9 +735,6 @@ class ProductController {
           message: 'Product not found or unavailable',
         });
       }
-
-      // Check target date's daily menu availability
-      const dailyMenu = await DailyMenu.findOne({ date: targetDate, isPublished: true }).lean();
       let isAvailableToday = Boolean(product.isAvailable);
       if (isAvailableToday && dailyMenu && Array.isArray(dailyMenu.items)) {
         const itemEntry = dailyMenu.items.find((it) => {
