@@ -16,6 +16,8 @@ import {
   Video as VideoIcon,
   Image as ImageIcon,
   Star,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { Product, PublicOffer } from "@/types";
 import { getBestProductOffer, getOfferBadgeLabel, offerService } from "@/services/offerService";
@@ -43,6 +45,36 @@ export function ProductDetailView({
   const { addItem, cartItems } = useCartSync();
   const { showToast } = useToast();
   const { acceptingOrders } = useOrderingStatus();
+
+  const relatedCarouselRef = useRef<HTMLDivElement>(null);
+  const [canScrollPrev, setCanScrollPrev] = useState(false);
+  const [canScrollNext, setCanScrollNext] = useState(false);
+
+  const updateRelatedScrollState = React.useCallback(() => {
+    const el = relatedCarouselRef.current;
+    if (!el) return;
+    setCanScrollPrev(el.scrollLeft > 4);
+    setCanScrollNext(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    updateRelatedScrollState();
+    window.addEventListener("resize", updateRelatedScrollState);
+    return () => window.removeEventListener("resize", updateRelatedScrollState);
+  }, [relatedProducts, updateRelatedScrollState]);
+
+  const scrollRelatedCarousel = (direction: -1 | 1) => {
+    const el = relatedCarouselRef.current;
+    if (!el) return;
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const step = Math.max(260, Math.round(el.clientWidth * 0.75));
+    el.scrollBy({
+      left: direction * step,
+      behavior: prefersReducedMotion ? "auto" : "smooth",
+    });
+  };
 
   const images = useMemo(() => {
     const raw = product.galleryImages && product.galleryImages.length > 0
@@ -195,8 +227,8 @@ export function ProductDetailView({
                 type="button"
                 onClick={() => setViewMode("photo")}
                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all ${viewMode === "photo"
-                    ? "bg-[#354B35] text-white shadow-xs"
-                    : "text-[#626F62] hover:text-[#354B35]"
+                  ? "bg-[#354B35] text-white shadow-xs"
+                  : "text-[#626F62] hover:text-[#354B35]"
                   }`}
               >
                 <ImageIcon className="w-3.5 h-3.5" />
@@ -206,8 +238,8 @@ export function ProductDetailView({
                 type="button"
                 onClick={() => setViewMode("video")}
                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all ${viewMode === "video"
-                    ? "bg-[#354B35] text-white shadow-xs"
-                    : "text-[#626F62] hover:text-[#354B35]"
+                  ? "bg-[#354B35] text-white shadow-xs"
+                  : "text-[#626F62] hover:text-[#354B35]"
                   }`}
               >
                 <VideoIcon className="w-3.5 h-3.5 text-[#B99A60]" />
@@ -266,8 +298,8 @@ export function ProductDetailView({
                   }}
                   aria-label={`View photo ${idx + 1} of ${product.name}`}
                   className={`relative w-20 h-20 rounded-xl overflow-hidden shrink-0 border-2 transition-all cursor-pointer ${activeImage === img && viewMode === "photo"
-                      ? "border-[#354B35] scale-102"
-                      : "border-[#E5DFC5] opacity-70"
+                    ? "border-[#354B35] scale-102"
+                    : "border-[#E5DFC5] opacity-70"
                     }`}
                 >
                   <Image
@@ -376,10 +408,10 @@ export function ProductDetailView({
                         disabled={!isAvailable}
                         onClick={() => setSelectedVariantId(v._id || v.id || null)}
                         className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer border ${isSelected
-                            ? "bg-[#354B35] text-white border-[#354B35] shadow-xs scale-102"
-                            : isAvailable
-                              ? "bg-white text-[#1F271F] border-[#E5DFC5] hover:border-[#354B35]/40 hover:bg-[#FAF8F3]"
-                              : "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed opacity-60 line-through"
+                          ? "bg-[#354B35] text-white border-[#354B35] shadow-xs scale-102"
+                          : isAvailable
+                            ? "bg-white text-[#1F271F] border-[#E5DFC5] hover:border-[#354B35]/40 hover:bg-[#FAF8F3]"
+                            : "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed opacity-60 line-through"
                           }`}
                       >
                         <span>{v.name}</span>
@@ -524,16 +556,16 @@ export function ProductDetailView({
                 onClick={handleAddToCart}
                 disabled={!acceptingOrders || !product.isAvailable || isSoldOut || Boolean(isVariantUnavailable)}
                 className={`flex-1 flex items-center justify-center gap-2 py-3.5 px-6 rounded-full text-sm font-bold shadow-md transition-all duration-200 ${!acceptingOrders
-                    ? "bg-amber-100 text-amber-900 border border-amber-300 cursor-not-allowed opacity-90"
-                    : !product.isAvailable
-                      ? "bg-gray-200 text-gray-500 cursor-not-allowed border border-gray-300"
-                      : isSoldOut
-                        ? "bg-rose-100 text-rose-800 border border-rose-300 cursor-not-allowed"
-                        : isVariantUnavailable
-                          ? "bg-amber-100 text-amber-800 border border-amber-300 cursor-not-allowed"
-                          : addedSuccess
-                            ? "bg-emerald-700 text-white cursor-pointer"
-                            : "bg-[#354B35] text-[#F7F3EA] hover:bg-[#253525] cursor-pointer"
+                  ? "bg-amber-100 text-amber-900 border border-amber-300 cursor-not-allowed opacity-90"
+                  : !product.isAvailable
+                    ? "bg-gray-200 text-gray-500 cursor-not-allowed border border-gray-300"
+                    : isSoldOut
+                      ? "bg-rose-100 text-rose-800 border border-rose-300 cursor-not-allowed"
+                      : isVariantUnavailable
+                        ? "bg-amber-100 text-amber-800 border border-amber-300 cursor-not-allowed"
+                        : addedSuccess
+                          ? "bg-emerald-700 text-white cursor-pointer"
+                          : "bg-[#354B35] text-[#F7F3EA] hover:bg-[#253525] cursor-pointer"
                   }`}
               >
                 {!acceptingOrders ? (
@@ -578,22 +610,65 @@ export function ProductDetailView({
 
       {/* Related Products Section */}
       {relatedProducts.length > 0 && (
-        <div className="space-y-6 pt-6">
-          <div className="space-y-1">
-            <span className="text-xs uppercase font-bold tracking-widest text-[#755C2B]">
-              Pair With
-            </span>
-            <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#243324]">
-              You May Also Enjoy
-            </h2>
+        <section
+          aria-roledescription="carousel"
+          aria-label="You May Also Enjoy"
+          className="space-y-6 pt-8 pb-2"
+          onKeyDown={(e) => {
+            if (e.key === "ArrowLeft") scrollRelatedCarousel(-1);
+            if (e.key === "ArrowRight") scrollRelatedCarousel(1);
+          }}
+        >
+          <div className="flex items-end justify-between gap-4">
+            <div className="space-y-1">
+              <span className="text-xs uppercase font-bold tracking-widest text-[#755C2B]">
+                Pair With
+              </span>
+              <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#243324]">
+                You May Also Enjoy
+              </h2>
+            </div>
+
+            {/* Desktop & Tablet Arrow Controls (hidden on mobile) */}
+            {(canScrollPrev || canScrollNext) && (
+              <div className="hidden sm:flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => scrollRelatedCarousel(-1)}
+                  disabled={!canScrollPrev}
+                  aria-label="Previous recommended products"
+                  className="w-10 h-10 rounded-full bg-[#FBF9F6] border border-[#E5DFC5] text-[#2B432B] flex items-center justify-center shadow-xs hover:bg-[#2B432B] hover:text-[#FBF9F6] hover:border-[#2B432B] transition-all duration-200 motion-reduce:transition-none disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollRelatedCarousel(1)}
+                  disabled={!canScrollNext}
+                  aria-label="Next recommended products"
+                  className="w-10 h-10 rounded-full bg-[#FBF9F6] border border-[#E5DFC5] text-[#2B432B] flex items-center justify-center shadow-xs hover:bg-[#2B432B] hover:text-[#FBF9F6] hover:border-[#2B432B] transition-all duration-200 motion-reduce:transition-none disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {relatedProducts.map((rel) => (
-              <ProductCard key={rel.id} product={rel} />
+          <div
+            ref={relatedCarouselRef}
+            onScroll={updateRelatedScrollState}
+            className="flex gap-4 sm:gap-6 overflow-x-auto scroll-smooth motion-reduce:scroll-auto snap-x snap-proximity pb-3 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {relatedProducts.map((rel, idx) => (
+              <div
+                key={rel.id}
+                className="shrink-0 snap-start w-[66%] sm:w-[calc(50%-0.75rem)] md:w-[calc(33.333%-1rem)] lg:w-[calc(25%-1.125rem)] min-w-0"
+              >
+                <ProductCard product={rel} index={idx} listId="related_products" listName="You May Also Enjoy" />
+              </div>
             ))}
           </div>
-        </div>
+        </section>
       )}
     </div>
   );
