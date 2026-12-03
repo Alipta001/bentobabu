@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { AdminShell } from "@/components/layout/AdminShell";
+import { useAdminAuth } from "@/context/AdminAuthContext";
 import { adminSupportService } from "@/services/supportService";
 import {
   AdminTicketListItem,
@@ -102,6 +103,7 @@ const PRIORITY_BADGES: Record<TicketPriority, { label: string; color: string }> 
 };
 
 export default function AdminSupportPage() {
+  const { isAuthenticated } = useAdminAuth();
   const [activeTab, setActiveTab] = useState<"tickets" | "faqs">("tickets");
   const [loading, setLoading] = useState(false);
   const [stats, setStats] = useState<SupportStats | null>(null);
@@ -187,13 +189,14 @@ export default function AdminSupportPage() {
   }, []);
 
   useEffect(() => {
+    if (!isAuthenticated) return;
     fetchStats();
     if (activeTab === "tickets") {
       fetchTickets();
     } else {
       fetchFaqs();
     }
-  }, [fetchStats, fetchTickets, fetchFaqs, activeTab]);
+  }, [isAuthenticated, fetchStats, fetchTickets, fetchFaqs, activeTab]);
 
   // Load ticket details when drawer opens
   const openTicketDetail = async (id: string) => {

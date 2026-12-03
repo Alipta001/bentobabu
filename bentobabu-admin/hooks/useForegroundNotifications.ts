@@ -42,12 +42,13 @@ const playNotificationChime = () => {
 /**
  * Hook to attach foreground Firebase message listener in the Admin dashboard
  */
-export function useForegroundNotifications() {
+export function useForegroundNotifications(enabled = true) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const recentEventsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
+    if (!enabled) return;
     let unsubscribe: (() => void) | null = null;
     let isMounted = true;
 
@@ -120,5 +121,5 @@ export function useForegroundNotifications() {
         unsubscribe();
       }
     };
-  }, [queryClient, router]);
+  }, [enabled, queryClient, router]);
 }

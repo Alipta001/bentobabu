@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { offerService } from "@/services/offerService";
 import { MediaImageUpload } from "@/components/media/MediaImageUpload";
+import { useAdminAuth } from "@/context/AdminAuthContext";
 import { useAdminCategories, useAdminProducts } from "@/hooks/useAdminQueries";
 import { AdminOffer, OfferApplicationMode, OfferDashboardStats, OfferType } from "@/types";
 import { toast } from "sonner";
@@ -170,6 +171,7 @@ export default function OffersPage() {
   const [form, setForm] = useState<OfferFormState>(createInitialForm);
   const [comboProductToAdd, setComboProductToAdd] = useState("");
 
+  const { isAuthenticated } = useAdminAuth();
   const { data: products = [] } = useAdminProducts({});
   const { data: categories = [] } = useAdminCategories();
 
@@ -241,11 +243,12 @@ export default function OffersPage() {
   }, [page, search, statusFilter, typeFilter]);
 
   useEffect(() => {
+    if (!isAuthenticated) return;
     const timer = window.setTimeout(() => {
       void loadOffers();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadOffers]);
+  }, [isAuthenticated, loadOffers]);
 
   const openCreateModal = () => {
     setEditingOffer(null);

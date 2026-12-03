@@ -94,12 +94,22 @@ async function runTests() {
     return mod.exports;
   }
 
+  let mockAuthState = {
+    status: "loading",
+    admin: null,
+  };
+
   Module._load = function (request, parent, isMain) {
     if (request === "@/api/axios/axios") {
       return loadTsModule("api/axios/axios.ts");
     }
     if (request === "@/api/endPoints/endPoints") {
       return loadTsModule("api/endPoints/endPoints.ts");
+    }
+    if (request === "@/context/AdminAuthContext") {
+      return {
+        useAdminAuth: () => mockAuthState,
+      };
     }
     if (request.startsWith("@/services/")) {
       return {};
@@ -147,7 +157,16 @@ async function runTests() {
   };
 
   let refreshHandler = async () => ({ status: 200, data: { success: true } });
+  let csrfGetHandler = async () => ({ status: 200, data: { success: true, data: { csrfToken: "fresh_csrf_token_456" } } });
   const origAxiosPost = axios.post;
+  const origAxiosGet = axios.get;
+  axios.get = async (url, config) => {
+    if (String(url).includes("/auth/csrf-token")) {
+      const res = await csrfGetHandler(url, config);
+      return { status: res.status, data: res.data, headers: {}, config };
+    }
+    return origAxiosGet(url, config);
+  };
   axios.post = async (url, data, config) => {
     if (String(url).includes("/auth/refresh")) {
       const res = await refreshHandler(url, data, config);
@@ -376,12 +395,265 @@ async function runTests() {
       assert.strictEqual(redirectUrls.length, 0);
     });
 
+    await test("13. Confirmed CSRF 403 on /auth/refresh clears CSRF cache, fetches fresh token, and retries once", async () => {
+      let meCalls = 0;
+      let refreshCalls = 0;
+      let csrfCalls = 0;
+      global.document.cookie = "bb_csrf_token=stale_csrf_token";
+      handler = async (config) => {
+        if (config.url === "/auth/me") {
+          meCalls++;
+          if (meCalls === 1) return { status: 401, message: "Access token expired" };
+          return {
+            status: 200,
+            data: { success: true, data: { user: { id: "1", name: "Admin", email: "a@b.com", role: "ADMIN" } } },
+          };
+        }
+        return { status: 200, data: { success: true } };
+      };
+      csrfGetHandler = async () => {
+        csrfCalls++;
+        global.document.cookie = "bb_csrf_token=fresh_csrf_token_789";
+        return { status: 200, data: { success: true, data: { csrfToken: "fresh_csrf_token_789" } } };
+      };
+      refreshHandler = async (_url, _data, config) => {
+        refreshCalls++;
+        if (refreshCalls === 1) {
+          assert.strictEqual(config.headers["X-CSRF-Token"], "stale_csrf_token");
+          return { status: 403, message: "Invalid or expired CSRF token. Please obtain a fresh token." };
+        }
+        assert.strictEqual(config.headers["X-CSRF-Token"], "fresh_csrf_token_789");
+        return { status: 200, data: { success: true } };
+      };
+
+      const user = await adminAuthService.getMe();
+      assert.ok(user && user.role === "ADMIN");
+      assert.strictEqual(csrfCalls, 1);
+      assert.strictEqual(refreshCalls, 2);
+      assert.strictEqual(redirectUrls.length, 0);
+    });
+
+    await test("14. Repeated CSRF 403 on /auth/refresh does not loop infinitely (at most 1 retry)", async () => {
+      let refreshCalls = 0;
+      let csrfCalls = 0;
+      handler = async () => ({ status: 401, message: "Access token expired" });
+      csrfGetHandler = async () => {
+        csrfCalls++;
+        return { status: 200, data: { success: true, data: { csrfToken: "fresh_csrf_token_999" } } };
+      };
+      refreshHandler = async () => {
+        refreshCalls++;
+        return { status: 403, message: "Invalid or expired CSRF token." };
+      };
+
+      const user = await adminAuthService.getMe();
+      assert.strictEqual(user, null);
+      assert.strictEqual(csrfCalls, 1);
+      assert.strictEqual(refreshCalls, 2);
+      assert.strictEqual(authFailureCount > 0, true);
+      assert.deepStrictEqual(redirectUrls, ["/login"]);
+    });
+
+    await test("15. Unrelated non-CSRF 403 on /auth/refresh does NOT trigger CSRF retry", async () => {
+      let refreshCalls = 0;
+      let csrfCalls = 0;
+      handler = async () => ({ status: 401, message: "Access token expired" });
+      csrfGetHandler = async () => {
+        csrfCalls++;
+        return { status: 200, data: { success: true, data: { csrfToken: "should_not_be_fetched" } } };
+      };
+      refreshHandler = async () => {
+        refreshCalls++;
+        return { status: 403, message: "Admin permission denied." };
+      };
+
+      const user = await adminAuthService.getMe();
+      assert.strictEqual(user, null);
+      assert.strictEqual(csrfCalls, 0);
+      assert.strictEqual(refreshCalls, 1);
+    });
+
+    await test("16. Protected React Query hooks are gated until authenticated and preserve existing enabled conditions", async () => {
+      const { useKPISummary, useDashboardSummary, useAdminProducts, useAdminOrder } = queriesMod;
+
+      mockAuthState = { status: "loading", admin: null };
+      assert.strictEqual(useKPISummary().enabled, false);
+      assert.strictEqual(useDashboardSummary().enabled, false);
+      assert.strictEqual(useAdminProducts().enabled, false);
+      assert.strictEqual(useAdminOrder("order-1").enabled, false);
+
+      mockAuthState = { status: "verification_error", admin: { id: "1", role: "ADMIN" } };
+      assert.strictEqual(useKPISummary().enabled, false);
+      assert.strictEqual(useDashboardSummary().enabled, false);
+
+      mockAuthState = { status: "authenticated", admin: { id: "1", role: "ADMIN" } };
+      assert.strictEqual(useKPISummary().enabled, true);
+      assert.strictEqual(useDashboardSummary().enabled, true);
+      assert.strictEqual(useAdminProducts().enabled, true);
+      assert.strictEqual(useAdminOrder("order-1").enabled, true);
+      assert.strictEqual(useAdminOrder("").enabled, false);
+    });
+
+    await test("17. SupportPage runtime execution gates fetchStats, fetchTickets, and fetchFaqs until authenticated without duplicates", async () => {
+      let statsCalls = 0;
+      let ticketsCalls = 0;
+      let faqsCalls = 0;
+
+      const states = [];
+      let stateIdx = 0;
+      const effects = [];
+      let effectIdx = 0;
+
+      const depsChanged = (prev, next) => {
+        if (!prev || !next || prev.length !== next.length) return true;
+        return next.some((v, i) => !Object.is(v, prev[i]));
+      };
+
+      const fakeReact = {
+        createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+        Fragment: Symbol("Fragment"),
+        useState: (initial) => {
+          const idx = stateIdx++;
+          if (!(idx in states)) {
+            states[idx] = typeof initial === "function" ? initial() : initial;
+          }
+          const setter = (val) => {
+            states[idx] = typeof val === "function" ? val(states[idx]) : val;
+          };
+          return [states[idx], setter];
+        },
+        useCallback: (fn, deps) => {
+          const idx = stateIdx++;
+          const prev = states[idx];
+          if (!prev || depsChanged(prev.deps, deps)) {
+            states[idx] = { fn, deps };
+          }
+          return states[idx].fn;
+        },
+        useRef: (initial) => {
+          const idx = stateIdx++;
+          if (!(idx in states)) {
+            states[idx] = { current: initial };
+          }
+          return states[idx];
+        },
+        useEffect: (fn, deps) => {
+          const idx = effectIdx++;
+          const prev = effects[idx];
+          if (!prev || depsChanged(prev.deps, deps)) {
+            effects[idx] = { fn, deps, pending: true };
+          }
+        },
+      };
+
+      const prevLoad = Module._load;
+      Module._load = function (request, parent, isMain) {
+        if (request === "react") return fakeReact;
+        if (request === "lucide-react") {
+          return new Proxy({}, { get: () => () => null });
+        }
+        if (request === "sonner") {
+          return { toast: { error: () => {}, success: () => {} } };
+        }
+        if (request === "@/components/layout/AdminShell") {
+          return { AdminShell: ({ children }) => children };
+        }
+        if (request === "@/services/supportService") {
+          return {
+            adminSupportService: {
+              getStats: async () => {
+                statsCalls++;
+                return { open: 0, inProgress: 0, resolved: 0, total: 0 };
+              },
+              getTickets: async () => {
+                ticketsCalls++;
+                return { tickets: [], total: 0, totalPages: 1 };
+              },
+              getFaqs: async () => {
+                faqsCalls++;
+                return [];
+              },
+            },
+          };
+        }
+        if (request === "@/context/AdminAuthContext") {
+          return {
+            useAdminAuth: () => ({
+              ...mockAuthState,
+              isAuthenticated: mockAuthState.status === "authenticated",
+            }),
+          };
+        }
+        return prevLoad.call(this, request, parent, isMain);
+      };
+
+      try {
+        const supportMod = loadTsModule("app/support/page.tsx");
+        const SupportPage = supportMod.default;
+
+        const renderAndFlush = async () => {
+          stateIdx = 0;
+          effectIdx = 0;
+          SupportPage();
+          for (const eff of effects) {
+            if (eff && eff.pending) {
+              eff.pending = false;
+              eff.fn();
+            }
+          }
+          await new Promise((r) => setImmediate(r));
+        };
+
+        // 1. status = "loading" -> 0 requests
+        mockAuthState = { status: "loading", admin: null };
+        await renderAndFlush();
+        assert.strictEqual(statsCalls, 0);
+        assert.strictEqual(ticketsCalls, 0);
+        assert.strictEqual(faqsCalls, 0);
+
+        // 2. status = "unauthenticated" -> 0 requests
+        mockAuthState = { status: "unauthenticated", admin: null };
+        await renderAndFlush();
+        assert.strictEqual(statsCalls, 0);
+        assert.strictEqual(ticketsCalls, 0);
+        assert.strictEqual(faqsCalls, 0);
+
+        // 3. status = "verification_error" (with cached admin) -> 0 requests
+        mockAuthState = { status: "verification_error", admin: { id: "1", role: "ADMIN" } };
+        await renderAndFlush();
+        assert.strictEqual(statsCalls, 0);
+        assert.strictEqual(ticketsCalls, 0);
+        assert.strictEqual(faqsCalls, 0);
+
+        // 4. Transition to status = "authenticated" -> executes once for active tab ("tickets")
+        mockAuthState = { status: "authenticated", admin: { id: "1", role: "ADMIN" } };
+        await renderAndFlush();
+        assert.strictEqual(statsCalls, 1);
+        assert.strictEqual(ticketsCalls, 1);
+        assert.strictEqual(faqsCalls, 0);
+
+        // 5. Re-render while still "authenticated" -> no duplicate requests
+        await renderAndFlush();
+        assert.strictEqual(statsCalls, 1);
+        assert.strictEqual(ticketsCalls, 1);
+        assert.strictEqual(faqsCalls, 0);
+
+        // 6. Switch activeTab (state slot 0) to "faqs" -> fetchFaqs runs once
+        states[0] = "faqs";
+        await renderAndFlush();
+        assert.strictEqual(faqsCalls, 1);
+      } finally {
+        Module._load = prevLoad;
+      }
+    });
+
     console.log(`\n================================================================`);
     console.log(`ADMIN AUTH RESILIENCE SUMMARY: ${passed} PASSED, 0 FAILED`);
     console.log(`================================================================\n`);
   } finally {
     Module._load = origLoad;
     axios.post = origAxiosPost;
+    axios.get = origAxiosGet;
   }
 }
 

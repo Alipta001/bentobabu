@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { isTransientAuthPaused } from "@/api/axios/axios";
+import { isDefinitiveAuthError, isTransientAuthError, isTransientAuthPaused } from "@/api/axios/axios";
+import { useAdminAuth } from "@/context/AdminAuthContext";
 import { analyticsService, AnalyticsFilterParams } from "@/services/analyticsService";
 import { serviceExpansionService, ExpansionFilterParams } from "@/services/serviceExpansionService";
 import { orderService } from "@/services/orderService";
@@ -30,6 +31,18 @@ import { OrderStatus, Product, Category, Coupon, BusinessSettings, ProductVideo,
 // DASHBOARD & ANALYTICS
 // ==========================================
 
+function useAdminQueryReady(): boolean {
+  const { status, admin } = useAdminAuth();
+  return status === "authenticated" && Boolean(admin && ["ADMIN", "KITCHEN"].includes(admin.role));
+}
+
+function shouldRetryAdminQuery(failureCount: number, error: unknown): boolean {
+  if (isDefinitiveAuthError(error) || isTransientAuthError(error)) {
+    return false;
+  }
+  return failureCount < 1;
+}
+
 export function createAuthAwareRefetchInterval(intervalMs: number) {
   return (query: any) => {
     if (isTransientAuthPaused()) {
@@ -43,117 +56,159 @@ export function createAuthAwareRefetchInterval(intervalMs: number) {
 }
 
 export function useKPISummary() {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "kpis"],
     queryFn: () => analyticsService.getKPISummary(),
     refetchInterval: createAuthAwareRefetchInterval(15000),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useRevenueAnalytics(period: string = "30d") {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "revenueAnalytics", period],
     queryFn: () => analyticsService.getRevenueAnalytics(period),
     staleTime: 60 * 1000,
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useDashboardSummary(params?: AnalyticsFilterParams) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "dashboard", "summary", params],
     queryFn: () => analyticsService.getDashboardSummary(params),
     staleTime: 30 * 1000,
     refetchInterval: createAuthAwareRefetchInterval(30000),
     refetchOnWindowFocus: false,
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useDashboardOverview(params?: AnalyticsFilterParams) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "dashboard", "overview", params],
     queryFn: () => analyticsService.getOverview(params),
     staleTime: 30 * 1000,
     refetchInterval: createAuthAwareRefetchInterval(30000),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useDashboardRevenue(params?: AnalyticsFilterParams) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "dashboard", "revenue", params],
     queryFn: () => analyticsService.getRevenue(params),
     staleTime: 30 * 1000,
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useDashboardOrders(params?: AnalyticsFilterParams) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "dashboard", "orders", params],
     queryFn: () => analyticsService.getOrders(params),
     staleTime: 30 * 1000,
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useDashboardProducts(params?: AnalyticsFilterParams) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "dashboard", "products", params],
     queryFn: () => analyticsService.getProducts(params),
     staleTime: 30 * 1000,
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useDashboardCustomers(params?: AnalyticsFilterParams) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "dashboard", "customers", params],
     queryFn: () => analyticsService.getCustomers(params),
     staleTime: 30 * 1000,
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useDashboardLocations(params?: AnalyticsFilterParams) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "dashboard", "locations", params],
     queryFn: () => analyticsService.getLocations(params),
     staleTime: 30 * 1000,
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useDashboardPayments(params?: AnalyticsFilterParams) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "dashboard", "payments", params],
     queryFn: () => analyticsService.getPayments(params),
     staleTime: 30 * 1000,
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useDashboardDelivery(params?: AnalyticsFilterParams) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "dashboard", "delivery", params],
     queryFn: () => analyticsService.getDelivery(params),
     staleTime: 30 * 1000,
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useDashboardPeakHours(params?: AnalyticsFilterParams) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "dashboard", "peakHours", params],
     queryFn: () => analyticsService.getPeakHours(params),
     staleTime: 30 * 1000,
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useServiceExpansionSummary(periodDays: number = 30) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "serviceExpansion", "summary", periodDays],
     queryFn: () => serviceExpansionService.getSummary(periodDays),
     staleTime: 30 * 1000,
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useServiceExpansionLocations(params?: ExpansionFilterParams) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "serviceExpansion", "locations", params],
     queryFn: () => serviceExpansionService.getLocations(params),
     staleTime: 15 * 1000,
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
@@ -162,10 +217,13 @@ export function useServiceExpansionLocations(params?: ExpansionFilterParams) {
 // ==========================================
 
 export function useAdminOrders(params?: { status?: string; search?: string }) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "orders", params],
     queryFn: () => orderService.getAll(params),
     refetchInterval: createAuthAwareRefetchInterval(12000),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
@@ -178,14 +236,18 @@ export function useAdminOrdersWithSummary(params?: {
   page?: number;
   limit?: number;
 }) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "orders", "summary", params],
     queryFn: () => orderService.getAllWithSummary(params),
     refetchInterval: createAuthAwareRefetchInterval(12000),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useAcknowledgePreparation() {
+  const isAuthReady = useAdminQueryReady();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => orderService.acknowledgePreparation(id),
@@ -196,13 +258,17 @@ export function useAcknowledgePreparation() {
 }
 
 export function useAdminReminderSettings() {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "delivery", "reminderSettings"],
     queryFn: () => deliveryService.getReminderSettings(),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useUpdateReminderSettings() {
+  const isAuthReady = useAdminQueryReady();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (reminderMinutes: Record<string, number>) =>
@@ -215,14 +281,17 @@ export function useUpdateReminderSettings() {
 }
 
 export function useAdminOrder(id: string) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "orders", id],
     queryFn: () => orderService.getById(id),
-    enabled: !!id,
+    enabled: isAuthReady && Boolean(!!id),
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useUpdateOrderStatus() {
+  const isAuthReady = useAdminQueryReady();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, status, note }: { id: string; status: OrderStatus | string; note?: string }) =>
@@ -246,10 +315,12 @@ export function useAssignDeliveryPartner() {
 }
 
 export function useOrderHistory(orderId: string) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "orderHistory", orderId],
     queryFn: () => orderService.getOrderHistory(orderId),
-    enabled: !!orderId,
+    enabled: isAuthReady && Boolean(!!orderId),
+    retry: shouldRetryAdminQuery,
   });
 }
 
@@ -258,13 +329,17 @@ export function useOrderHistory(orderId: string) {
 // ==========================================
 
 export function useAdminProducts(params?: { categoryId?: string; search?: string }) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "products", params],
     queryFn: () => productService.getAll(params),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useCreateProduct() {
+  const isAuthReady = useAdminQueryReady();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: Omit<Product, "id" | "createdAt">) => productService.create(data),
@@ -329,13 +404,17 @@ export function useToggleProductStatus() {
 // ==========================================
 
 export function useAdminCategories() {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "categories"],
     queryFn: () => categoryService.getAll(),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useCreateCategory() {
+  const isAuthReady = useAdminQueryReady();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: Omit<Category, "id">) => categoryService.create(data),
@@ -386,21 +465,27 @@ export function useAdjustStock() {
 }
 
 export function useInventoryHistory(productId: string) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "inventoryHistory", productId],
     queryFn: () => inventoryService.getHistory(productId),
-    enabled: !!productId,
+    enabled: isAuthReady && Boolean(!!productId),
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useDailyInventory(serviceDate?: string, status?: string) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "dailyInventory", serviceDate, status],
     queryFn: () => inventoryService.getDaily({ serviceDate, status }),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useSetDailyCapacity() {
+  const isAuthReady = useAdminQueryReady();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: {
@@ -452,10 +537,12 @@ export function useToggleDailyAvailability() {
 }
 
 export function useDailyRestockHistory(productId: string, serviceDate?: string) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "dailyRestockHistory", productId, serviceDate],
     queryFn: () => inventoryService.getDailyRestockHistory(productId, serviceDate),
-    enabled: !!productId,
+    enabled: isAuthReady && Boolean(!!productId),
+    retry: shouldRetryAdminQuery,
   });
 }
 
@@ -465,15 +552,19 @@ export function useDailyRestockHistory(productId: string, serviceDate?: string) 
 // ==========================================
 
 export function useDailyMenu(date?: string) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "dailyMenu", date],
     queryFn: () => menuService.getDailyMenu(date),
     staleTime: 0,
     refetchOnMount: "always",
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useToggleDailyMenuItem() {
+  const isAuthReady = useAdminQueryReady();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: { date: string; productId: string; isAvailable: boolean }) =>
@@ -520,13 +611,17 @@ export function useContinueYesterday() {
 }
 
 export function useWeeklyMenu(startDate?: string) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "weeklyMenu", startDate],
     queryFn: () => menuService.getWeeklyMenu(startDate),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useSaveWeeklyMenu() {
+  const isAuthReady = useAdminQueryReady();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: {
@@ -562,13 +657,17 @@ export function useApplyWeekAll() {
 // ==========================================
 
 export function useAdminCustomers(search?: string) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "customers", search],
     queryFn: () => customerService.getAll(search),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useToggleBlockCustomer() {
+  const isAuthReady = useAdminQueryReady();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, isBlocked }: { id: string; isBlocked?: boolean }) =>
@@ -580,13 +679,17 @@ export function useToggleBlockCustomer() {
 }
 
 export function useAdminStaff(role?: string) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "staff", role],
     queryFn: () => userService.getStaff(role),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useCreateStaff() {
+  const isAuthReady = useAdminQueryReady();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: CreateStaffPayload) => userService.createStaff(payload),
@@ -598,9 +701,12 @@ export function useCreateStaff() {
 }
 
 export function useDeliveryPartners() {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "deliveryPartners"],
     queryFn: () => userService.getDeliveryPartners(),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
@@ -609,16 +715,22 @@ export function useDeliveryPartners() {
 // ==========================================
 
 export function useRevenueSummary(period: string = "30d") {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "revenueSummary", period],
     queryFn: () => revenueService.getSummary(period),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useAdminPayments() {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "payments"],
     queryFn: () => paymentService.getAll(),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
@@ -627,13 +739,17 @@ export function useAdminPayments() {
 // ==========================================
 
 export function useAdminCoupons() {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "coupons"],
     queryFn: () => couponService.getAll(),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useCreateCoupon() {
+  const isAuthReady = useAdminQueryReady();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: Omit<Coupon, "id" | "usageCount">) => couponService.create(data),
@@ -672,13 +788,17 @@ export function useDeleteCoupon() {
 // ==========================================
 
 export function useAdminDeliveryZones() {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "deliveryZones"],
     queryFn: () => deliveryService.getZones(),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useCreateDeliveryZone() {
+  const isAuthReady = useAdminQueryReady();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: {
@@ -741,13 +861,17 @@ export function useToggleDeliveryZone() {
 }
 
 export function useAdminDeliverySlots(params?: { date?: string; isActive?: boolean }) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "deliverySlots", params],
     queryFn: () => deliveryService.getSlots(params),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useCreateDeliverySlot() {
+  const isAuthReady = useAdminQueryReady();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: {
@@ -786,13 +910,17 @@ export function useDeleteDeliverySlot() {
 
 // Weekly Recurring Schedules Hooks
 export function useAdminWeeklySchedules() {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "deliveryWeeklySchedules"],
     queryFn: () => deliveryService.getWeeklySchedules(),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useUpdateWeeklySchedule() {
+  const isAuthReady = useAdminQueryReady();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -825,14 +953,17 @@ export function useCopyWeeklySchedule() {
 
 // Date-Specific Schedules Hooks
 export function useAdminDateSchedule(date: string) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "deliveryDateSchedule", date],
     queryFn: () => deliveryService.getDateSchedule(date),
-    enabled: Boolean(date && /^\d{4}-\d{2}-\d{2}$/.test(date)),
+    enabled: isAuthReady && Boolean(Boolean(date && /^\d{4}-\d{2}-\d{2}$/.test(date))),
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useUpdateDateSchedule() {
+  const isAuthReady = useAdminQueryReady();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -879,20 +1010,27 @@ export function useAdminReviews(params?: {
   search?: string;
   productId?: string;
 }) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "reviews", params],
     queryFn: () => reviewService.getAll(params),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useAdminReviewStats() {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "reviews", "stats"],
     queryFn: () => reviewService.getStats(),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useUpdateReviewStatus() {
+  const isAuthReady = useAdminQueryReady();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -936,13 +1074,17 @@ export function useDeleteReview() {
 // ==========================================
 
 export function useAdminSettings() {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "settings"],
     queryFn: () => settingsService.getSettings(),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useUpdateSettings() {
+  const isAuthReady = useAdminQueryReady();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: Partial<BusinessSettings>) => settingsService.updateSettings(data),
@@ -963,22 +1105,29 @@ export function useAdminNotifications(params?: {
   page?: number;
   limit?: number;
 }) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "notifications", params],
     queryFn: () => notificationService.getNotifications(params),
     refetchInterval: createAuthAwareRefetchInterval(15000),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useNotificationStats() {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "notificationStats"],
     queryFn: () => notificationService.getStats(),
     refetchInterval: createAuthAwareRefetchInterval(20000),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useRetryNotification() {
+  const isAuthReady = useAdminQueryReady();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => notificationService.retry(id),
@@ -994,10 +1143,13 @@ export function useRetryNotification() {
 // ==========================================
 
 export function useMediaUsage() {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "mediaUsage"],
     queryFn: () => mediaService.getUsage(),
     refetchInterval: createAuthAwareRefetchInterval(30000),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
@@ -1009,13 +1161,17 @@ export function useMediaList(params?: {
   page?: number;
   limit?: number;
 }) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "mediaList", params],
     queryFn: () => mediaService.listMedia(params),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useUploadImage() {
+  const isAuthReady = useAdminQueryReady();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -1093,21 +1249,27 @@ export function useAdminVideos(params?: {
   page?: number;
   limit?: number;
 }) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "videos", params],
     queryFn: () => videoService.getAll(params),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useAdminVideo(id: string) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "videos", id],
     queryFn: () => videoService.getById(id),
-    enabled: !!id,
+    enabled: isAuthReady && Boolean(!!id),
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useCreateVideo() {
+  const isAuthReady = useAdminQueryReady();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: CreateVideoPayload) => videoService.create(data),
@@ -1155,31 +1317,40 @@ export function useUpdateVideoStatus() {
 // ==========================================
 
 export function useDeliveryOperationsOverview() {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "deliveryOperations", "overview"],
     queryFn: () => deliveryOperationsService.getOverview(),
     refetchInterval: createAuthAwareRefetchInterval(8000),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useMonitoredPartners(params?: GetPartnersParams) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "deliveryOperations", "partners", params],
     queryFn: () => deliveryOperationsService.getPartners(params),
     refetchInterval: createAuthAwareRefetchInterval(8000),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useMonitoredPartnerDetail(id: string | null) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "deliveryOperations", "partnerDetail", id],
     queryFn: () => (id ? deliveryOperationsService.getPartnerDetail(id) : null),
-    enabled: !!id,
+    enabled: isAuthReady && Boolean(!!id),
     refetchInterval: createAuthAwareRefetchInterval(10000),
+    retry: shouldRetryAdminQuery,
   });
 }
 
 export function useUpdatePartnerStatus() {
+  const isAuthReady = useAdminQueryReady();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -1205,10 +1376,13 @@ export function useUpdatePartnerStatus() {
 // ==========================================
 
 export function useAdminCancellationRequests(params?: CancellationFilterParams) {
+  const isAuthReady = useAdminQueryReady();
   return useQuery({
     queryKey: ["admin", "cancellationRequests", params],
     queryFn: () => cancellationService.getAll(params),
     refetchInterval: createAuthAwareRefetchInterval(15000),
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
   });
 }
 

@@ -24,6 +24,7 @@ import {
   Filter,
 } from "lucide-react";
 import { AdminShell } from "@/components/layout/AdminShell";
+import { useAdminAuth } from "@/context/AdminAuthContext";
 import {
   deliveryApplicationService,
   DeliveryApplication,
@@ -31,6 +32,7 @@ import {
 } from "@/services/deliveryApplicationService";
 
 export default function DeliveryApplicationsPage() {
+  const { isAuthenticated } = useAdminAuth();
   const [search, setSearch] = useState("");
   const [selectedStatus, setSelectedStatus] = useState("ALL");
   const [page, setPage] = useState(1);
@@ -76,8 +78,9 @@ export default function DeliveryApplicationsPage() {
   };
 
   useEffect(() => {
+    if (!isAuthenticated) return;
     fetchApplications();
-  }, [selectedStatus, page]);
+  }, [isAuthenticated, selectedStatus, page]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();

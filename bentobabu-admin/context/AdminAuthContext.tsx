@@ -81,10 +81,10 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
       const hasValidCachedAdmin =
         Boolean(cachedAdmin && (cachedAdmin.role === "ADMIN" || cachedAdmin.role === "KITCHEN"));
 
-      if (transientRetryCountRef.current < 3) {
+      if (transientRetryCountRef.current < 2) {
         const attempt = transientRetryCountRef.current;
         transientRetryCountRef.current += 1;
-        const delayMs = 2000 * Math.pow(2, attempt); // 2s, 4s, 8s
+        const delayMs = 1000 * Math.pow(2, attempt); // 1s, 2s
         if (retryTimerRef.current) {
           clearTimeout(retryTimerRef.current);
         }

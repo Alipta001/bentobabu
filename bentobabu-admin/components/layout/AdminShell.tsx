@@ -32,11 +32,11 @@ export function AdminShell({
     }
   }, [status, admin, router]);
 
-  // Activate real-time FCM foreground listener with audio chime and order cache invalidation
-  useForegroundNotifications();
-
   const isAuthorized =
     status === "authenticated" && Boolean(admin && ["ADMIN", "KITCHEN"].includes(admin.role));
+
+  // Activate real-time FCM foreground listener only after admin authentication is verified
+  useForegroundNotifications(isAuthorized);
 
   return (
     <div className="min-h-screen flex bg-[#F9F7F1]">

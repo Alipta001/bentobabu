@@ -15,23 +15,28 @@ let csrfTokenPromise: Promise<string | null> | null = null;
 /**
  * Fetches or returns cached CSRF token from backend
  */
-export const getCsrfToken = async (): Promise<string | null> => {
-  if (typeof document !== "undefined") {
-    const match = document.cookie
-      .split("; ")
-      .find((row) => row.startsWith("bb_csrf_token="));
-    if (match) {
-      const val = match.split("=")[1];
-      if (val) {
-        const decoded = decodeURIComponent(val);
-        csrfTokenCache = decoded;
-        return decoded;
+export const getCsrfToken = async (forceRefresh = false): Promise<string | null> => {
+  if (forceRefresh) {
+    csrfTokenCache = null;
+    csrfTokenPromise = null;
+  } else {
+    if (typeof document !== "undefined") {
+      const match = document.cookie
+        .split("; ")
+        .find((row) => row.startsWith("bb_csrf_token="));
+      if (match) {
+        const val = match.split("=")[1];
+        if (val) {
+          const decoded = decodeURIComponent(val);
+          csrfTokenCache = decoded;
+          return decoded;
+        }
       }
     }
-  }
 
-  if (csrfTokenCache) return csrfTokenCache;
-  if (csrfTokenPromise) return csrfTokenPromise;
+    if (csrfTokenCache) return csrfTokenCache;
+    if (csrfTokenPromise) return csrfTokenPromise;
+  }
 
   csrfTokenPromise = axios
     .get<{ success: boolean; data: { csrfToken: string } }>(
@@ -84,6 +89,13 @@ const TRANSIENT_STATUS_CODES = new Set([408, 425, 429, 500, 502, 503, 504]);
  * Classifies whether an error from /auth/refresh or /auth/me is a definitive
  * authentication/authorization failure vs a transient infrastructure/rate-limit/lock failure.
  */
+export const isCsrfError = (err: any): boolean => {
+  const status = err?.response?.status ?? err?.status;
+  if (status !== 403) return false;
+  const msg = String(err?.response?.data?.message || err?.message || "");
+  return /csrf/i.test(msg);
+};
+
 export const isDefinitiveAuthError = (err: any): boolean => {
   if (!err) return false;
   if (err.isDefinitiveAuthError === true) return true;
@@ -315,17 +327,15 @@ const executeCoordinatedRefresh = async (): Promise<void> => {
         return;
       }
 
-      const csrfToken = await getCsrfToken();
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        "X-Auth-Context": CONTEXT,
-      };
-      if (csrfToken) {
-        headers["X-CSRF-Token"] = csrfToken;
-      }
-
-      try {
+      const sendRefresh = async (token: string | null) => {
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          "X-Auth-Context": CONTEXT,
+        };
+        if (token) {
+          headers["X-CSRF-Token"] = token;
+        }
         await axios.post(
           `${BASE_URL}/auth/refresh`,
           {},
@@ -335,37 +345,54 @@ const executeCoordinatedRefresh = async (): Promise<void> => {
             headers,
           }
         );
-        const newMarker = advanceSharedMarker();
-        clearCsrfToken();
-        clearTransientAuthBackoff();
-        broadcastRefreshSuccess(newMarker);
-      } catch (err: any) {
-        if (
-          err?.response?.status === 409 &&
-          err?.response?.data?.code === "CONCURRENT_REFRESH_IN_PROGRESS"
-        ) {
-          const startTime = Date.now();
-          while (Date.now() - startTime < 1500) {
-            await new Promise((r) => setTimeout(r, 100));
-            if (getSharedMarker() > initialMarker) {
-              break;
-            }
-          }
+      };
+
+      const csrfToken = await getCsrfToken();
+      let csrfRetried = false;
+
+      while (true) {
+        try {
+          await sendRefresh(csrfRetried ? await getCsrfToken(true) : csrfToken);
+          const newMarker = advanceSharedMarker();
           clearCsrfToken();
           clearTransientAuthBackoff();
+          broadcastRefreshSuccess(newMarker);
           return;
-        }
+        } catch (err: any) {
+          if (
+            err?.response?.status === 409 &&
+            err?.response?.data?.code === "CONCURRENT_REFRESH_IN_PROGRESS"
+          ) {
+            const startTime = Date.now();
+            while (Date.now() - startTime < 1500) {
+              await new Promise((r) => setTimeout(r, 100));
+              if (getSharedMarker() > initialMarker) {
+                break;
+              }
+            }
+            clearCsrfToken();
+            clearTransientAuthBackoff();
+            return;
+          }
 
-        if (isDefinitiveAuthError(err)) {
-          clearTransientAuthBackoff();
-          broadcastSessionExpired();
-          notifyAuthFailure();
-          throw tagAuthError(err, err?.response?.data?.message || "Admin session expired. Please sign in again.");
-        }
+          // Recover once from a confirmed CSRF 403 rejection on /auth/refresh
+          if (!csrfRetried && isCsrfError(err)) {
+            csrfRetried = true;
+            clearCsrfToken();
+            continue;
+          }
 
-        // Transient refresh failure (429, 5xx, network, timeout): do NOT broadcast logout
-        markTransientAuthBackoff();
-        throw tagAuthError(err, err?.response?.data?.message || "Temporary error refreshing admin session.");
+          if (isDefinitiveAuthError(err)) {
+            clearTransientAuthBackoff();
+            broadcastSessionExpired();
+            notifyAuthFailure();
+            throw tagAuthError(err, err?.response?.data?.message || "Admin session expired. Please sign in again.");
+          }
+
+          // Transient refresh failure (429, 5xx, network, timeout): do NOT broadcast logout
+          markTransientAuthBackoff();
+          throw tagAuthError(err, err?.response?.data?.message || "Temporary error refreshing admin session.");
+        }
       }
     };
 
