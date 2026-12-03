@@ -12,7 +12,6 @@ import {
   Flame,
   Sparkles,
   ArrowLeft,
-  Share2,
   Video as VideoIcon,
   Image as ImageIcon,
   Star,
@@ -23,6 +22,7 @@ import { Product, PublicOffer } from "@/types";
 import { getBestProductOffer, getOfferBadgeLabel, offerService } from "@/services/offerService";
 import { DietaryBadge } from "@/components/ui/DietaryBadge";
 import { ProductCard } from "@/components/product/ProductCard";
+import { ProductShareButton } from "@/components/product/ProductShareButton";
 import { ProductReviewsSection } from "@/components/product/ProductReviewsSection";
 import { useCartSync } from "@/hooks/useCartSync";
 import { useToast } from "@/context/ToastContext";
@@ -200,20 +200,12 @@ export function ProductDetailView({
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Menu</span>
         </Link>
-        <button
-          onClick={() => {
-            if (navigator.share) {
-              navigator.share({
-                title: product.name,
-                url: window.location.href,
-              });
-            }
-          }}
-          className="inline-flex items-center gap-1.5 text-xs text-[#626F62] hover:text-[#354B35] transition-colors"
-        >
-          <Share2 className="w-4 h-4" />
-          <span>Share</span>
-        </button>
+        <ProductShareButton
+          productName={product.name}
+          productSlug={product.slug}
+          productDescription={product.description}
+          variant="pill"
+        />
       </div>
 
       {/* Main Product Showcase Grid */}

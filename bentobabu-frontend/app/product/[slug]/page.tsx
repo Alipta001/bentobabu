@@ -6,6 +6,8 @@ import { Footer } from "@/components/layout/Footer";
 import { ProductDetailView } from "@/components/product/ProductDetailView";
 import { normalizeProduct } from "@/services/productService";
 import { selectRelatedProducts } from "@/lib/menuUtils";
+import { SITE_URL } from "@/lib/seo";
+import { brandConfig } from "@/config/brand";
 import { Product } from "@/types";
 
 interface ProductPageProps {
@@ -69,16 +71,29 @@ export async function generateMetadata({
     .trim()
     .slice(0, 160);
 
+  const ogTitle = `${product.name} | ${brandConfig.name}`;
+  const ogDescription = plainDescription || `Order fresh ${product.name} from ${brandConfig.name}.`;
+  const canonicalPath = `/product/${product.slug}`;
+
   return {
     title: product.name,
-    description: plainDescription || `Order fresh ${product.name} from BentoBabu.`,
+    description: ogDescription,
     alternates: {
-      canonical: `/product/${product.slug}`,
+      canonical: canonicalPath,
     },
     openGraph: {
-      title: product.name,
-      description: plainDescription || `Order fresh ${product.name} from BentoBabu.`,
+      title: ogTitle,
+      description: ogDescription,
+      url: `${SITE_URL}${canonicalPath}`,
+      siteName: brandConfig.name,
+      type: "website",
       images: product.imageUrl ? [{ url: product.imageUrl, alt: product.name }] : undefined,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: ogTitle,
+      description: ogDescription,
+      images: product.imageUrl ? [product.imageUrl] : undefined,
     },
   };
 }

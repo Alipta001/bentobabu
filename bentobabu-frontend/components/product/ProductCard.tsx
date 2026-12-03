@@ -7,6 +7,7 @@ import { Plus, Minus, Check, Clock, Flame, Video, Star, Sparkles } from "lucide-
 import { Product, PublicOffer } from "@/types";
 import { getBestProductOffer, getOfferBadgeLabel, offerService } from "@/services/offerService";
 import { DietaryBadge } from "@/components/ui/DietaryBadge";
+import { ProductShareButton } from "@/components/product/ProductShareButton";
 import { useAppSelector } from "@/store/hooks";
 import { useCartSync } from "@/hooks/useCartSync";
 import { useToast } from "@/context/ToastContext";
@@ -106,61 +107,71 @@ function ProductCardComponent({
   return (
     <div className="group relative flex flex-col bg-white rounded-3xl border border-[#E5DFC5] shadow-xs hover:shadow-xl hover:border-[#354B35]/30 transition-all duration-300 overflow-hidden">
       {/* Product Image & Badges */}
-      <Link
-        href={productHref}
-        onClick={() => trackSelectItem(listId, listName, product, index)}
-        className="relative aspect-4/3 w-full overflow-hidden bg-[#EDE8DE] block"
-      >
-        <Image
-          src={getOptimizedImageUrl(product.imageUrl, "card")}
-          alt={product.name}
-          fill
-          priority={priority}
-          fetchPriority={priority ? "high" : "auto"}
-          loading={priority ? "eager" : "lazy"}
-          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
-          className="object-cover group-hover:scale-105 transition-transform duration-500"
-          unoptimized={isCloudinaryUrl(product.imageUrl)}
-        />
+      <div className="relative aspect-4/3 w-full">
+        <Link
+          href={productHref}
+          onClick={() => trackSelectItem(listId, listName, product, index)}
+          className="relative w-full h-full overflow-hidden bg-[#EDE8DE] block"
+        >
+          <Image
+            src={getOptimizedImageUrl(product.imageUrl, "card")}
+            alt={product.name}
+            fill
+            priority={priority}
+            fetchPriority={priority ? "high" : "auto"}
+            loading={priority ? "eager" : "lazy"}
+            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
+            className="object-cover group-hover:scale-105 transition-transform duration-500"
+            unoptimized={isCloudinaryUrl(product.imageUrl)}
+          />
 
-        {/* Dietary Badge Top Left */}
-        <div className="absolute top-3 left-3 flex flex-col gap-1.5 z-10">
-          <DietaryBadge type={product.dietary} />
-          {!product.isAvailable && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase bg-rose-700 text-white shadow-sm">
-              Unavailable Today
-            </span>
+          {/* Dietary Badge Top Left */}
+          <div className="absolute top-3 left-3 flex flex-col gap-1.5 z-10">
+            <DietaryBadge type={product.dietary} />
+            {!product.isAvailable && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase bg-rose-700 text-white shadow-sm">
+                Unavailable Today
+              </span>
+            )}
+            {product.isAvailable && product.isBestseller && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase bg-[#755C2B] text-white shadow-sm">
+                <Flame className="w-3 h-3" />
+                Bestseller
+              </span>
+            )}
+            {product.isAvailable && matchedOffer && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase bg-[#354B35] text-[#F7F3EA] shadow-sm">
+                <Sparkles className="w-3 h-3 text-[#DFC89B]" />
+                {getOfferBadgeLabel(matchedOffer)}
+              </span>
+            )}
+          </div>
+
+          {/* Prep Time Tag Bottom Right */}
+          {Boolean(product.preparationTimeMinutes || product.preparationTime) && (
+            <div className="absolute bottom-3 right-3 bg-black/60 backdrop-blur-md text-white text-[10px] font-medium px-2 py-1 rounded-full flex items-center gap-1">
+              <Clock className="w-3 h-3 text-[#B99A60]" />
+              <span>{product.preparationTimeMinutes || product.preparationTime}m prep</span>
+            </div>
           )}
-          {product.isAvailable && product.isBestseller && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase bg-[#755C2B] text-white shadow-sm">
-              <Flame className="w-3 h-3" />
-              Bestseller
-            </span>
+        </Link>
+
+        {/* Top Right Controls: Video Badge + Share Button (outside Link to prevent navigation) */}
+        <div className="absolute top-3 right-3 flex items-center gap-1.5 z-20">
+          {product.video?.secureUrl && (
+            <div className="bg-black/60 backdrop-blur-md text-white text-[10px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1 pointer-events-none">
+              <Video className="w-3 h-3 text-[#B99A60]" />
+              <span>Video</span>
+            </div>
           )}
-          {product.isAvailable && matchedOffer && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide uppercase bg-[#354B35] text-[#F7F3EA] shadow-sm">
-              <Sparkles className="w-3 h-3 text-[#DFC89B]" />
-              {getOfferBadgeLabel(matchedOffer)}
-            </span>
-          )}
+          <ProductShareButton
+            productName={product.name}
+            productSlug={product.slug}
+            productDescription={product.description}
+            variant="icon"
+          />
         </div>
-
-        {/* Video Badge Top Right */}
-        {product.video?.secureUrl && (
-          <div className="absolute top-3 right-3 bg-black/60 backdrop-blur-md text-white text-[10px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1 z-10">
-            <Video className="w-3 h-3 text-[#B99A60]" />
-            <span>Video</span>
-          </div>
-        )}
-
-        {/* Prep Time Tag Bottom Right */}
-        {Boolean(product.preparationTimeMinutes || product.preparationTime) && (
-          <div className="absolute bottom-3 right-3 bg-black/60 backdrop-blur-md text-white text-[10px] font-medium px-2 py-1 rounded-full flex items-center gap-1">
-            <Clock className="w-3 h-3 text-[#B99A60]" />
-            <span>{product.preparationTimeMinutes || product.preparationTime}m prep</span>
-          </div>
-        )}
-      </Link>
+      </div>
 
       {/* Body Content */}
       <div className="flex flex-col flex-1 p-5 justify-between gap-4">
