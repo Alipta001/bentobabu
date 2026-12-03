@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
-const { User, RefreshSession } = require('../models');
+const { User, RefreshSession, Order } = require('../models');
 const { normalizePhone } = require('../utils/sms');
 const { invalidateAuthUserCache } = require('../services/authCacheService');
 
@@ -68,10 +68,73 @@ class AdminUserController {
         User.countDocuments(filter),
       ]);
 
+      let enrichedUsers = users;
+      if (users.length > 0) {
+        const userIds = users.map((u) => u._id);
+        const orderStats = await Order.aggregate([
+          {
+            $match: {
+              user: { $in: userIds },
+              orderStatus: { $ne: 'CANCELLED' },
+            },
+          },
+          {
+            $group: {
+              _id: '$user',
+              orderCount: { $sum: 1 },
+              totalSpent: {
+                $sum: {
+                  $cond: [
+                    {
+                      $or: [
+                        { $eq: ['$paymentStatus', 'PAID'] },
+                        {
+                          $and: [
+                            { $eq: ['$paymentMethod', 'COD'] },
+                            { $eq: ['$orderStatus', 'DELIVERED'] },
+                          ],
+                        },
+                        { $eq: ['$paymentStatus', 'COLLECTED_BY_RIDER'] },
+                        { $eq: ['$paymentStatus', 'REFUNDED'] },
+                        { $eq: ['$paymentDetails.refundStatus', 'PROCESSED'] },
+                      ],
+                    },
+                    '$grandTotal',
+                    0,
+                  ],
+                },
+              },
+            },
+          },
+        ]);
+
+        const statsByUserId = new Map(
+          orderStats.map((stat) => [
+            stat._id.toString(),
+            {
+              orderCount: stat.orderCount || 0,
+              totalSpent: Math.round((stat.totalSpent || 0) * 100) / 100,
+            },
+          ])
+        );
+
+        enrichedUsers = users.map((u) => {
+          const stat = statsByUserId.get(u._id.toString()) || {
+            orderCount: 0,
+            totalSpent: 0,
+          };
+          return {
+            ...u,
+            orderCount: stat.orderCount,
+            totalSpent: stat.totalSpent,
+          };
+        });
+      }
+
       return res.status(200).json({
         success: true,
         data: {
-          users,
+          users: enrichedUsers,
           pagination: {
             totalUsers,
             totalPages: Math.ceil(totalUsers / limitNum) || 1,
