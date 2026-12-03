@@ -254,7 +254,8 @@ export function Header() {
               </button>
 
               {collectionsDropdownOpen && (
-                <div className="absolute top-full left-0 mt-2 w-80 bg-white/98 backdrop-blur-md rounded-2xl shadow-xl border border-[#E5DFC5] p-3 z-50 animate-in fade-in zoom-in-95 duration-150">
+                <div className="absolute top-full left-0 pt-2 z-50">
+                  <div className="w-80 bg-white/98 backdrop-blur-md rounded-2xl shadow-xl border border-[#E5DFC5] p-3 animate-in fade-in zoom-in-95 duration-150">
                   <div className="flex items-center justify-between px-3 py-1.5 border-b border-[#F0ECE1] mb-2">
                     <span className="text-[10px] font-bold uppercase tracking-widest text-[#8C713B]">
                       Targeted Nutrition
@@ -297,6 +298,7 @@ export function Header() {
                         No collections available.
                       </div>
                     )}
+                  </div>
                   </div>
                 </div>
               )}
