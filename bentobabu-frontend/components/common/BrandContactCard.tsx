@@ -50,12 +50,12 @@ export function BrandContactCard({
         <div className="flex items-center gap-3">
           <div className={`font-semibold text-[#222922] ${labelWidth} shrink-0`}>Official Website:</div>
           <a
-            href={brand.websiteUrl || "https://bentobabu.com"}
+            href={brand.websiteUrl || "https://www.bentobabu.com"}
             target="_blank"
             rel="noopener noreferrer"
             className="text-[#354B35] font-semibold underline inline-flex items-center gap-1"
           >
-            {brand.websiteUrl || "https://bentobabu.com"}
+            {brand.websiteUrl || "https://www.bentobabu.com"}
             <ExternalLink className="w-3 h-3" />
           </a>
         </div>
@@ -67,7 +67,7 @@ export function BrandContactCard({
             href="/google-privacy-policy"
             className="text-[#354B35] font-semibold underline inline-flex items-center gap-1"
           >
-            https://bentobabu.com/google-privacy-policy
+            https://www.bentobabu.com/google-privacy-policy
             <ExternalLink className="w-3 h-3" />
           </Link>
         </div>

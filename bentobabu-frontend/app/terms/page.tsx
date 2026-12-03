@@ -68,7 +68,7 @@ export default function TermsOfServicePage() {
                   Welcome to BentoBabu
                 </h2>
                 <p className="text-xs sm:text-sm leading-relaxed text-[#EDE8DE]/90">
-                  By accessing our website (https://bentobabu.com) or placing an order for freshly prepared meals, you enter into a legally binding agreement governed by these Terms of Service and applicable laws of India. If you do not agree with any part of these terms, please refrain from using our services.
+                  By accessing our website (https://www.bentobabu.com) or placing an order for freshly prepared meals, you enter into a legally binding agreement governed by these Terms of Service and applicable laws of India. If you do not agree with any part of these terms, please refrain from using our services.
                 </p>
               </div>
             </div>

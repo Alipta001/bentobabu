@@ -99,7 +99,7 @@ export default function GooglePrivacyPolicyPage() {
               <p className="text-sm sm:text-base text-[#4A554A] leading-relaxed">
                 Welcome to BentoBabu (&quot;we&quot;, &quot;our&quot;, or &quot;us&quot;). We operate{" "}
                 <Link href="/" className="text-[#354B35] font-medium underline">
-                  https://bentobabu.com
+                  https://www.bentobabu.com
                 </Link>{" "}
                 and associated meal ordering services. We respect your privacy and are committed to protecting any personal data you share with us.
               </p>

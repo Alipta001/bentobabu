@@ -82,6 +82,6 @@ export const brandConfig: BrandConfig = {
     status: "APPLICATION_SUBMITTED",
     number: "11223344000123",
   },
-  websiteUrl: "https://bentobabu.com",
+  websiteUrl: "https://www.bentobabu.com",
 };
 
