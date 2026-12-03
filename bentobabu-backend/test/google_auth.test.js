@@ -17,6 +17,7 @@
 
 process.env.NODE_ENV = 'test';
 process.env.REDIS_ENABLED = 'false';
+process.env.EMAIL_PROVIDER = 'resend';
 process.env.OTP_EMAIL_ENABLED = 'true';
 process.env.OTP_SMS_ENABLED = 'false';
 process.env.GOOGLE_CLIENT_ID = 'test-google-client-id.apps.googleusercontent.com';
@@ -130,11 +131,29 @@ const mockDb = {
 };
 
 function createMockUser(data) {
+  const hasExplicitPhone = Object.prototype.hasOwnProperty.call(data, 'phone') && data.phone !== undefined;
+  const hasIndexedPhone = typeof data.phone === 'string' && data.phone.length > 0;
+
+  // Simulate intended partial unique index: { phone: { $type: 'string', $gt: '' } }
+  // Only non-empty string phone numbers are unique-indexed; omitted, null, and '' are excluded.
+  if (hasIndexedPhone) {
+    for (const existing of mockDb.users.values()) {
+      if (typeof existing.phone === 'string' && existing.phone === data.phone) {
+        const dupErr = new Error(
+          `E11000 duplicate key error collection: test.users index: phone_1 dup key: { phone: ${JSON.stringify(data.phone)} }`
+        );
+        dupErr.code = 11000;
+        dupErr.keyValue = { phone: data.phone };
+        throw dupErr;
+      }
+    }
+  }
+
   const doc = {
     _id: data._id || new mongoose.Types.ObjectId(),
     name: data.name,
     email: (data.email || '').toLowerCase().trim(),
-    phone: data.phone || null,
+    ...(hasExplicitPhone ? { phone: data.phone } : {}),
     password: data.password || null,
     googleId: data.googleId || null,
     authProviders: data.authProviders || (data.googleId ? ['google'] : ['local']),
@@ -507,6 +526,105 @@ async function runTests() {
     assert.strictEqual(res.body.success, true);
     assert.strictEqual(res.body.data.channel, 'email');
     console.log('✓ PASS: Registration in email-only mode succeeded with Email OTP and pre-verified phone');
+  }
+
+  // Test 11: Consecutive first-time Google registrations without phone numbers
+  {
+    console.log('\n[Test 11] Consecutive first-time Google registrations without phone numbers succeed');
+    const googleUsers = [
+      { googleId: 'google_sub_consec_1', email: 'google_consec_1@example.com', name: 'Google User 1' },
+      { googleId: 'google_sub_consec_2', email: 'google_consec_2@example.com', name: 'Google User 2' },
+    ];
+
+    for (const gu of googleUsers) {
+      GoogleAuthService.setGoogleVerifierMock(() => ({
+        googleId: gu.googleId,
+        email: gu.email,
+        name: gu.name,
+        picture: 'https://lh3.googleusercontent.com/a/mock_consec',
+        emailVerified: true,
+      }));
+
+      const res = await makeMockRequest({
+        method: 'POST',
+        path: '/api/v1/auth/google',
+        body: { idToken: `token_${gu.googleId}` },
+      });
+
+      assert.strictEqual(res.statusCode, 200);
+      assert.strictEqual(res.body.success, true);
+      assert.strictEqual(res.body.data.user.email, gu.email);
+      assert.strictEqual(res.body.data.user.phone, undefined);
+      const stored = Array.from(mockDb.users.values()).find((u) => u.email === gu.email);
+      assert.ok(stored, `User ${gu.email} must be created`);
+      assert.strictEqual(Object.prototype.hasOwnProperty.call(stored, 'phone'), false);
+    }
+    console.log('✓ PASS: Consecutive Google registrations succeeded with phone omitted');
+  }
+
+  // Test 12: New Google user succeeds when an existing user has phone: null (partial unique index semantics)
+  {
+    console.log('\n[Test 12] New Google registration succeeds when existing user has phone: null');
+    await User.create({
+      name: 'Legacy Null Phone User',
+      email: 'legacy_null_phone@example.com',
+      phone: null,
+      role: 'CUSTOMER',
+      isActive: true,
+      isEmailVerified: true,
+    });
+
+    GoogleAuthService.setGoogleVerifierMock(() => ({
+      googleId: 'google_sub_with_null_peer',
+      email: 'google_after_null@example.com',
+      name: 'Google After Null',
+      picture: 'https://lh3.googleusercontent.com/a/mock_after_null',
+      emailVerified: true,
+    }));
+
+    const res = await makeMockRequest({
+      method: 'POST',
+      path: '/api/v1/auth/google',
+      body: { idToken: 'token_google_after_null' },
+    });
+
+    assert.strictEqual(res.statusCode, 200);
+    assert.strictEqual(res.body.success, true);
+    assert.strictEqual(res.body.data.user.phone, undefined);
+    console.log('✓ PASS: Google user created cleanly alongside existing phone: null record');
+  }
+
+  // Test 13: Duplicate non-empty normalized phone numbers are still rejected (HTTP 409)
+  {
+    console.log('\n[Test 13] Duplicate non-empty normalized phone numbers are rejected with HTTP 409');
+    const firstRes = await makeMockRequest({
+      method: 'POST',
+      path: '/api/v1/auth/register',
+      body: {
+        name: 'Unique Phone One',
+        email: 'uniq_phone_1@example.com',
+        phone: '9876511122',
+        password: 'Password123!',
+      },
+    });
+    assert.strictEqual(firstRes.statusCode, 201);
+    const firstUser = await User.findOne({ email: 'uniq_phone_1@example.com' });
+    firstUser.isEmailVerified = true;
+    await firstUser.save();
+
+    const dupRes = await makeMockRequest({
+      method: 'POST',
+      path: '/api/v1/auth/register',
+      body: {
+        name: 'Unique Phone Two',
+        email: 'uniq_phone_2@example.com',
+        phone: '+91 98765 11122',
+        password: 'Password123!',
+      },
+    });
+    assert.strictEqual(dupRes.statusCode, 409);
+    assert.ok(dupRes.body.message.includes('mobile number already exists'));
+    console.log('✓ PASS: Duplicate normalized phone rejected with HTTP 409');
   }
 
   console.log('\n======================================================');

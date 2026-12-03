@@ -16,6 +16,7 @@
 
 process.env.NODE_ENV = 'test';
 process.env.REDIS_ENABLED = 'false';
+process.env.EMAIL_PROVIDER = 'resend';
 process.env.OTP_EMAIL_ENABLED = 'true';
 process.env.OTP_SMS_ENABLED = 'false';
 process.env.OTP_HASH_SECRET = process.env.OTP_HASH_SECRET || 'test_otp_hash_secret_32bytes_long_string';
@@ -147,11 +148,29 @@ const mockDb = {
 };
 
 function createMockUser(data) {
+  const hasExplicitPhone = Object.prototype.hasOwnProperty.call(data, 'phone') && data.phone !== undefined;
+  const hasIndexedPhone = typeof data.phone === 'string' && data.phone.length > 0;
+
+  // Enforce partial unique index semantics (phone_nonempty_unique):
+  // Only non-empty string phone numbers are unique-indexed; omitted, null, and '' are excluded.
+  if (hasIndexedPhone) {
+    for (const existing of mockDb.users.values()) {
+      if (typeof existing.phone === 'string' && existing.phone === data.phone) {
+        const dupErr = new Error(
+          `E11000 duplicate key error collection: test.users index: phone_nonempty_unique dup key: { phone: ${JSON.stringify(data.phone)} }`
+        );
+        dupErr.code = 11000;
+        dupErr.keyValue = { phone: data.phone };
+        throw dupErr;
+      }
+    }
+  }
+
   const doc = {
     _id: data._id || new mongoose.Types.ObjectId(),
     name: data.name,
     email: (data.email || '').toLowerCase().trim(),
-    phone: data.phone || null,
+    ...(hasExplicitPhone ? { phone: data.phone } : {}),
     password: data.password || null,
     googleId: data.googleId || null,
     authProviders: data.authProviders || (data.googleId ? ['google'] : ['local']),
@@ -343,10 +362,11 @@ async function runTests() {
     assert.ok(match, 'Expected OTP in sent email text');
     test2Otp = match[1];
 
-    // Verify stored user has phone: null and isEmailVerified: false
+    // Verify stored user omits phone (undefined) and has isEmailVerified: false
     const createdUser = Array.from(mockDb.users.values()).find((u) => u.email === userEmail);
     assert.ok(createdUser, 'User must exist in store');
-    assert.strictEqual(createdUser.phone, null);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(createdUser, 'phone'), false);
+    assert.strictEqual(createdUser.phone, undefined);
     assert.strictEqual(createdUser.isEmailVerified, false);
     console.log('✓ PASS: Created user without phone, dispatched Email OTP, zero SMS dispatched');
   }
@@ -506,8 +526,80 @@ async function runTests() {
     assert.strictEqual(res.body.data.user.email, 'google_nophone@example.com');
     assert.strictEqual(res.body.data.user.role, 'CUSTOMER');
     assert.strictEqual(res.body.data.user.isEmailVerified, true);
-    assert.strictEqual(res.body.data.user.phone, null);
+    assert.strictEqual(res.body.data.user.phone, undefined);
     console.log('✓ PASS: Google customer account created with verified email, no phone requirement');
+  }
+
+  // Test 8: Consecutive email-only registrations (omitted, null, empty phone) & duplicate protections
+  {
+    console.log('\n[Test 8] Consecutive email-only registrations (omitted, null, empty phone) & duplicate phone/email checks');
+    process.env.OTP_SMS_ENABLED = 'false';
+    process.env.OTP_EMAIL_ENABLED = 'true';
+
+    // 8a: Three consecutive email-only registrations with omitted, null, and empty phone
+    const variants = [
+      { name: 'Email User A', email: 'email_only_a@example.com', password: 'Password123!' },
+      { name: 'Email User B', email: 'email_only_b@example.com', phone: null, password: 'Password123!' },
+      { name: 'Email User C', email: 'email_only_c@example.com', phone: '', password: 'Password123!' },
+    ];
+
+    for (const payload of variants) {
+      const regRes = await makeMockRequest({
+        method: 'POST',
+        path: '/api/v1/auth/register',
+        body: payload,
+      });
+      assert.strictEqual(
+        regRes.statusCode,
+        201,
+        `Expected 201 for ${payload.email}, got ${regRes.statusCode}: ${JSON.stringify(regRes.body)}`
+      );
+      assert.strictEqual(regRes.body.success, true);
+    }
+
+    // 8b: Duplicate verified email rejected
+    const dupEmailRes = await makeMockRequest({
+      method: 'POST',
+      path: '/api/v1/auth/register',
+      body: {
+        name: 'Duplicate Email',
+        email: 'emailonly_test@example.com', // verified in Test 5
+        password: 'Password123!',
+      },
+    });
+    assert.strictEqual(dupEmailRes.statusCode, 409);
+    assert.ok(dupEmailRes.body.message.includes('email address already exists'));
+
+    // 8c: Duplicate non-empty normalized phone rejected
+    const phoneUserRes = await makeMockRequest({
+      method: 'POST',
+      path: '/api/v1/auth/register',
+      body: {
+        name: 'Phone User 1',
+        email: 'phone_norm_1@example.com',
+        phone: '9876500099',
+        password: 'Password123!',
+      },
+    });
+    assert.strictEqual(phoneUserRes.statusCode, 201);
+    const phoneUser = await User.findOne({ email: 'phone_norm_1@example.com' });
+    phoneUser.isEmailVerified = true;
+    await phoneUser.save();
+
+    const dupNormPhoneRes = await makeMockRequest({
+      method: 'POST',
+      path: '/api/v1/auth/register',
+      body: {
+        name: 'Phone User 2',
+        email: 'phone_norm_2@example.com',
+        phone: '+91 98765 00099',
+        password: 'Password123!',
+      },
+    });
+    assert.strictEqual(dupNormPhoneRes.statusCode, 409);
+    assert.ok(dupNormPhoneRes.body.message.includes('mobile number already exists'));
+
+    console.log('✓ PASS: Multiple email-only registrations succeed without E11000; duplicate email & normalized phone rejected');
   }
 
   console.log('\n======================================================');

@@ -19,11 +19,8 @@ const userSchema = new mongoose.Schema(
     },
     phone: {
       type: String,
-      sparse: true,
-      unique: true,
       trim: true,
       match: [/^\d{10}$/, 'Please enter a valid 10-digit Indian mobile number'],
-      index: true,
     },
     googleId: {
       type: String,
@@ -105,6 +102,17 @@ const userSchema = new mongoose.Schema(
         delete ret.password;
         return ret;
       },
+    },
+  }
+);
+
+userSchema.index(
+  { phone: 1 },
+  {
+    unique: true,
+    name: 'phone_nonempty_unique',
+    partialFilterExpression: {
+      phone: { $type: 'string', $gt: '' },
     },
   }
 );

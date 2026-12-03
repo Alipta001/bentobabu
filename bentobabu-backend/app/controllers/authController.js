@@ -234,7 +234,7 @@ class AuthController {
         user = await User.create({
           name: name.trim(),
           email: cleanEmail,
-          phone: cleanPhone || null,
+          ...(cleanPhone ? { phone: cleanPhone } : {}),
           password: hashedPassword,
           role: 'CUSTOMER',
           isActive: true,
