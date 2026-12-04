@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState, useEffect, Suspense } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
   User as UserIcon,
   Package,
@@ -16,6 +17,9 @@ import {
   Bike,
   Bell,
   Check,
+  Star,
+  Edit2,
+  RefreshCw,
 } from "lucide-react";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
@@ -31,6 +35,40 @@ import { authService } from "@/services/authService";
 import { addressService } from "@/services/addressService";
 import { useQueryClient } from "@tanstack/react-query";
 import { buildLoginUrl } from "@/lib/authRedirect";
+import { reviewService } from "@/services/reviewService";
+import { useToast } from "@/context/ToastContext";
+import { ReviewEligibilityResponse, ReviewImage } from "@/types";
+
+const ReviewModal = dynamic(
+  () => import("@/components/product/ReviewModal").then((mod) => mod.ReviewModal),
+  { ssr: false }
+);
+
+interface AccountMyReview {
+  id: string;
+  rating: number;
+  title?: string;
+  comment: string;
+  images?: ReviewImage[];
+  product?: { id?: string } | null;
+  order?: { id?: string } | null;
+}
+
+interface AccountReviewModalTarget {
+  scopeKey: string;
+  orderId: string;
+  productId: string;
+  productName: string;
+  eligibility: ReviewEligibilityResponse;
+  existingReview?: {
+    id: string;
+    rating: number;
+    title?: string;
+    comment: string;
+    images?: ReviewImage[];
+    orderId?: string;
+  } | null;
+}
 
 function AccountTabSync({
   onTabSync,
@@ -83,6 +121,256 @@ function AccountContent() {
   const { data: orders = [], isLoading: isOrdersLoading } = useOrders(!!user);
   const { data: addresses = [], refetch: refetchAddresses } = useAddresses(!!user);
   const saveAddressMutation = useSaveAddress();
+  const { showToast } = useToast();
+
+  const [reviewLookup, setReviewLookup] = useState<{
+    scopeKey: string;
+    status: "loading" | "success" | "error";
+    reviews: AccountMyReview[];
+  } | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<AccountReviewModalTarget | null>(null);
+  const [checkingEligibilityKey, setCheckingEligibilityKey] = useState<string | null>(null);
+
+  const userId = user?.id || user?._id || "";
+  const hasDeliveredOrders = useMemo(
+    () => orders.some((order) => order.status === "DELIVERED"),
+    [orders]
+  );
+  const reviewScopeKey =
+    activeTab === "orders" && userId && hasDeliveredOrders ? userId : "";
+
+  const isMountedRef = useRef(true);
+  const latestScopeRef = useRef(reviewScopeKey);
+  const reviewRequestSeqRef = useRef(0);
+  const eligibilityRequestSeqRef = useRef(0);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    latestScopeRef.current = reviewScopeKey;
+  }, [reviewScopeKey]);
+
+  const activeReviewLookup =
+    reviewScopeKey && reviewLookup?.scopeKey === reviewScopeKey
+      ? reviewLookup
+      : null;
+  const reviewLookupStatus = activeReviewLookup?.status ?? "idle";
+
+  const loadMyReviews = useCallback(async () => {
+    const scopeAtStart = latestScopeRef.current;
+    if (!scopeAtStart) return;
+    const reqId = ++reviewRequestSeqRef.current;
+    setReviewLookup((prev) => ({
+      scopeKey: scopeAtStart,
+      status: "loading",
+      reviews: prev?.scopeKey === scopeAtStart ? prev.reviews : [],
+    }));
+    try {
+      const reviews = await reviewService.getMyReviews();
+      if (
+        !isMountedRef.current ||
+        latestScopeRef.current !== scopeAtStart ||
+        reviewRequestSeqRef.current !== reqId
+      ) {
+        return;
+      }
+      setReviewLookup({
+        scopeKey: scopeAtStart,
+        status: "success",
+        reviews: Array.isArray(reviews) ? reviews : [],
+      });
+    } catch {
+      if (
+        !isMountedRef.current ||
+        latestScopeRef.current !== scopeAtStart ||
+        reviewRequestSeqRef.current !== reqId
+      ) {
+        return;
+      }
+      setReviewLookup((prev) => ({
+        scopeKey: scopeAtStart,
+        status: "error",
+        reviews: prev?.scopeKey === scopeAtStart ? prev.reviews : [],
+      }));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!reviewScopeKey) return;
+    let active = true;
+    let settled = false;
+    const scopeAtStart = reviewScopeKey;
+    const reqId = ++reviewRequestSeqRef.current;
+
+    Promise.resolve().then(() => {
+      if (
+        active &&
+        !settled &&
+        isMountedRef.current &&
+        latestScopeRef.current === scopeAtStart &&
+        reviewRequestSeqRef.current === reqId
+      ) {
+        setReviewLookup((prev) => ({
+          scopeKey: scopeAtStart,
+          status: "loading",
+          reviews: prev?.scopeKey === scopeAtStart ? prev.reviews : [],
+        }));
+      }
+    });
+
+    reviewService
+      .getMyReviews()
+      .then((reviews) => {
+        settled = true;
+        if (
+          !active ||
+          !isMountedRef.current ||
+          latestScopeRef.current !== scopeAtStart ||
+          reviewRequestSeqRef.current !== reqId
+        ) {
+          return;
+        }
+        setReviewLookup({
+          scopeKey: scopeAtStart,
+          status: "success",
+          reviews: Array.isArray(reviews) ? reviews : [],
+        });
+      })
+      .catch(() => {
+        settled = true;
+        if (
+          !active ||
+          !isMountedRef.current ||
+          latestScopeRef.current !== scopeAtStart ||
+          reviewRequestSeqRef.current !== reqId
+        ) {
+          return;
+        }
+        setReviewLookup((prev) => ({
+          scopeKey: scopeAtStart,
+          status: "error",
+          reviews: prev?.scopeKey === scopeAtStart ? prev.reviews : [],
+        }));
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [reviewScopeKey]);
+
+  const reviewByOrderAndProduct = useMemo(() => {
+    const map = new Map<string, AccountMyReview>();
+    if (!activeReviewLookup || activeReviewLookup.status !== "success") {
+      return map;
+    }
+    for (const review of activeReviewLookup.reviews) {
+      if (review.order?.id && review.product?.id) {
+        map.set(`${review.order.id}:${review.product.id}`, review);
+      }
+    }
+    return map;
+  }, [activeReviewLookup]);
+
+  const activeReviewTarget =
+    reviewTarget &&
+    reviewScopeKey &&
+    reviewTarget.scopeKey === reviewScopeKey &&
+    activeReviewLookup?.status === "success"
+      ? reviewTarget
+      : null;
+
+  const openReviewModal = useCallback(
+    async ({
+      orderId,
+      productId,
+      productName,
+      existingReview,
+    }: {
+      orderId: string;
+      productId: string;
+      productName: string;
+      existingReview: AccountReviewModalTarget["existingReview"];
+    }) => {
+      const scopeAtStart = latestScopeRef.current;
+      if (!scopeAtStart || !productId) return;
+      const itemKey = `${orderId}:${productId}`;
+      const reqId = ++eligibilityRequestSeqRef.current;
+      setCheckingEligibilityKey(itemKey);
+
+      try {
+        const eligibility = await reviewService.checkEligibility(productId);
+        if (
+          !isMountedRef.current ||
+          latestScopeRef.current !== scopeAtStart ||
+          eligibilityRequestSeqRef.current !== reqId
+        ) {
+          return;
+        }
+
+        if (!eligibility.isEligible || (!existingReview && !eligibility.canReview)) {
+          showToast({
+            type: "info",
+            title: "Review unavailable",
+            message: "This item is not currently eligible for a new review.",
+          });
+          loadMyReviews();
+          return;
+        }
+
+        let targetEligibility = eligibility;
+        if (!existingReview) {
+          const matchingOrder = eligibility.eligibleOrders.find(
+            (eligibleOrder) => eligibleOrder.id === orderId
+          );
+          if (!matchingOrder) {
+            showToast({
+              type: "info",
+              title: "Review unavailable",
+              message: "This order is no longer eligible for a review.",
+            });
+            loadMyReviews();
+            return;
+          }
+          targetEligibility = {
+            ...eligibility,
+            eligibleOrders: [matchingOrder],
+          };
+        }
+
+        setReviewTarget({
+          scopeKey: scopeAtStart,
+          orderId,
+          productId,
+          productName,
+          eligibility: targetEligibility,
+          existingReview: existingReview || null,
+        });
+      } catch (err: unknown) {
+        if (
+          !isMountedRef.current ||
+          latestScopeRef.current !== scopeAtStart ||
+          eligibilityRequestSeqRef.current !== reqId
+        ) {
+          return;
+        }
+        showToast({
+          type: "error",
+          title: "Couldn't verify review eligibility",
+          message: err instanceof Error ? err.message : "Please try again.",
+        });
+      } finally {
+        if (isMountedRef.current && eligibilityRequestSeqRef.current === reqId) {
+          setCheckingEligibilityKey(null);
+        }
+      }
+    },
+    [loadMyReviews, showToast]
+  );
 
   useEffect(() => {
     if (!isUserLoading && !user && typeof window !== "undefined") {
@@ -328,6 +616,19 @@ function AccountContent() {
                 </div>
               ) : (
                 <div className="space-y-4">
+                  {Boolean(reviewScopeKey) && reviewLookupStatus === "error" && (
+                    <div className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
+                      <span>Couldn&apos;t load your review status for delivered orders.</span>
+                      <button
+                        type="button"
+                        onClick={loadMyReviews}
+                        className="inline-flex items-center gap-1 font-semibold text-[#354B35] hover:underline cursor-pointer shrink-0"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        Retry
+                      </button>
+                    </div>
+                  )}
                   {orders.map((order) => {
                     const isDelivered = order.status === "DELIVERED";
                     const isCancelled = order.status === "CANCELLED";
@@ -373,29 +674,99 @@ function AccountContent() {
 
                         {/* Items */}
                         <div className="space-y-2">
-                          {order.items.map((it, idx) => (
-                            <div
-                              key={idx}
-                              className="flex items-center justify-between text-xs"
-                            >
-                              <div className="flex items-center gap-2">
-                                {it.productImage && (
-                                  // eslint-disable-next-line @next/next/no-img-element
-                                  <img
-                                    src={it.productImage}
-                                    alt={it.productName}
-                                    className="w-8 h-8 rounded-lg object-cover border border-[#E5DFC5]"
-                                  />
-                                )}
-                                <span className="text-[#222922] font-medium">
-                                  {it.quantity}x {it.productName}
-                                </span>
+                          {order.items.map((it, idx) => {
+                            const canReviewItem =
+                              isDelivered &&
+                              Boolean(it.productId) &&
+                              reviewLookupStatus === "success";
+                            const existingReview = canReviewItem
+                              ? reviewByOrderAndProduct.get(`${order.id}:${it.productId}`)
+                              : undefined;
+
+                            return (
+                              <div
+                                key={idx}
+                                className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs"
+                              >
+                                <div className="flex items-center gap-2">
+                                  {it.productImage && (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img
+                                      src={it.productImage}
+                                      alt={it.productName}
+                                      className="w-8 h-8 rounded-lg object-cover border border-[#E5DFC5]"
+                                    />
+                                  )}
+                                  <span className="text-[#222922] font-medium">
+                                    {it.quantity}x {it.productName}
+                                  </span>
+                                </div>
+                                <div className="flex items-center justify-between sm:justify-end gap-2.5 pl-10 sm:pl-0">
+                                  {canReviewItem && (
+                                    existingReview ? (
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
+                                          <CheckCircle2 className="w-3 h-3" />
+                                          Reviewed ({existingReview.rating}★)
+                                        </span>
+                                        <button
+                                          type="button"
+                                          disabled={checkingEligibilityKey === `${order.id}:${it.productId}`}
+                                          onClick={() =>
+                                            openReviewModal({
+                                              orderId: order.id,
+                                              productId: it.productId,
+                                              productName: it.productName,
+                                              existingReview: {
+                                                id: existingReview.id,
+                                                rating: existingReview.rating,
+                                                title: existingReview.title,
+                                                comment: existingReview.comment,
+                                                images: existingReview.images,
+                                                orderId: order.id,
+                                              },
+                                            })
+                                          }
+                                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-[#E5DFC5] bg-[#FAF8F2] hover:bg-[#F0ECE1] disabled:opacity-60 text-[#354B35] text-[11px] font-semibold transition-colors cursor-pointer"
+                                        >
+                                          {checkingEligibilityKey === `${order.id}:${it.productId}` ? (
+                                            <Loader2 className="w-3 h-3 animate-spin" />
+                                          ) : (
+                                            <Edit2 className="w-3 h-3" />
+                                          )}
+                                          Edit Review
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        disabled={checkingEligibilityKey === `${order.id}:${it.productId}`}
+                                        onClick={() =>
+                                          openReviewModal({
+                                            orderId: order.id,
+                                            productId: it.productId,
+                                            productName: it.productName,
+                                            existingReview: null,
+                                          })
+                                        }
+                                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-[#354B35]/25 bg-[#F7F3EA] hover:bg-[#354B35] hover:text-white disabled:opacity-60 text-[#354B35] text-[11px] font-semibold transition-colors cursor-pointer"
+                                      >
+                                        {checkingEligibilityKey === `${order.id}:${it.productId}` ? (
+                                          <Loader2 className="w-3 h-3 animate-spin" />
+                                        ) : (
+                                          <Star className="w-3 h-3" />
+                                        )}
+                                        Write a Review
+                                      </button>
+                                    )
+                                  )}
+                                  <span className="text-[#6B776A]">
+                                    ₹{it.price * it.quantity}
+                                  </span>
+                                </div>
                               </div>
-                              <span className="text-[#6B776A]">
-                                ₹{it.price * it.quantity}
-                              </span>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
 
                         {/* Bottom Actions */}
@@ -738,6 +1109,30 @@ function AccountContent() {
           )}
         </div>
       </main>
+
+      {activeReviewTarget && (
+        <ReviewModal
+          key={`${activeReviewTarget.scopeKey}-${activeReviewTarget.orderId}-${activeReviewTarget.productId}-${activeReviewTarget.existingReview?.id || "new"}`}
+          productId={activeReviewTarget.productId}
+          productName={activeReviewTarget.productName}
+          eligibility={activeReviewTarget.eligibility}
+          initialReview={activeReviewTarget.existingReview || null}
+          isOpen={true}
+          onClose={() => setReviewTarget(null)}
+          onSuccess={() => {
+            const wasEdit = Boolean(activeReviewTarget.existingReview);
+            setReviewTarget(null);
+            loadMyReviews();
+            showToast({
+              type: "success",
+              title: wasEdit ? "Review updated!" : "Thank you for your review!",
+              message: wasEdit
+                ? "Your changes have been saved."
+                : "Your feedback helps other customers.",
+            });
+          }}
+        />
+      )}
 
       <Footer />
     </div>
