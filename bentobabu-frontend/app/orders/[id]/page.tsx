@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
   Clock,
   CheckCircle2,
@@ -22,14 +23,47 @@ import {
   MapPin,
   CreditCard,
   Phone,
+  Star,
+  Edit2,
 } from "lucide-react";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { DownloadReceiptButton } from "@/components/order/DownloadReceiptButton";
 import { useOrder, useCancelOrder, useRequestCancellation, useUserProfile } from "@/hooks/useQueries";
-import { OrderStatus } from "@/types";
+import { OrderStatus, ReviewEligibilityResponse, ReviewImage } from "@/types";
 import { buildLoginUrl } from "@/lib/authRedirect";
 import { isOrderEligibleForPurchaseTracking, trackPurchaseFromOrder } from "@/lib/analytics";
+import { reviewService } from "@/services/reviewService";
+import { useToast } from "@/context/ToastContext";
+
+const ReviewModal = dynamic(
+  () => import("@/components/product/ReviewModal").then((mod) => mod.ReviewModal),
+  { ssr: false }
+);
+
+interface OrderMyReview {
+  id: string;
+  rating: number;
+  title?: string;
+  comment: string;
+  images?: ReviewImage[];
+  product?: { id?: string } | null;
+  order?: { id?: string } | null;
+}
+
+interface ReviewModalTarget {
+  scopeKey: string;
+  productId: string;
+  productName: string;
+  existingReview?: {
+    id: string;
+    rating: number;
+    title?: string;
+    comment: string;
+    images?: ReviewImage[];
+    orderId?: string;
+  } | null;
+}
 
 const TIMELINE_STAGES: Array<{
   key: OrderStatus;
@@ -122,10 +156,206 @@ export default function OrderTrackingPage() {
     }
   }, [user, order]);
 
+  const { showToast } = useToast();
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [copiedOtp, setCopiedOtp] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [reviewLookup, setReviewLookup] = useState<{
+    scopeKey: string;
+    status: "loading" | "success" | "error";
+    reviews: OrderMyReview[];
+  } | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<ReviewModalTarget | null>(null);
+
+  const userId = user?.id || user?._id || "";
+  const reviewScopeKey =
+    userId && order?.id && order.status === "DELIVERED"
+      ? `${userId}:${order.id}`
+      : "";
+
+  const isMountedRef = useRef(true);
+  const latestScopeRef = useRef(reviewScopeKey);
+  const reviewRequestSeqRef = useRef(0);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    latestScopeRef.current = reviewScopeKey;
+  }, [reviewScopeKey]);
+
+  const activeReviewLookup =
+    reviewScopeKey && reviewLookup?.scopeKey === reviewScopeKey
+      ? reviewLookup
+      : null;
+  const reviewLookupStatus = activeReviewLookup?.status ?? "idle";
+
+  const loadMyReviews = useCallback(async () => {
+    const scopeAtStart = latestScopeRef.current;
+    if (!scopeAtStart) return;
+    const reqId = ++reviewRequestSeqRef.current;
+    setReviewLookup((prev) => ({
+      scopeKey: scopeAtStart,
+      status: "loading",
+      reviews: prev?.scopeKey === scopeAtStart ? prev.reviews : [],
+    }));
+    try {
+      const reviews = await reviewService.getMyReviews();
+      if (
+        !isMountedRef.current ||
+        latestScopeRef.current !== scopeAtStart ||
+        reviewRequestSeqRef.current !== reqId
+      ) {
+        return;
+      }
+      setReviewLookup({
+        scopeKey: scopeAtStart,
+        status: "success",
+        reviews: Array.isArray(reviews) ? reviews : [],
+      });
+    } catch {
+      if (
+        !isMountedRef.current ||
+        latestScopeRef.current !== scopeAtStart ||
+        reviewRequestSeqRef.current !== reqId
+      ) {
+        return;
+      }
+      setReviewLookup((prev) => ({
+        scopeKey: scopeAtStart,
+        status: "error",
+        reviews: prev?.scopeKey === scopeAtStart ? prev.reviews : [],
+      }));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!reviewScopeKey) return;
+    let active = true;
+    let settled = false;
+    const scopeAtStart = reviewScopeKey;
+    const reqId = ++reviewRequestSeqRef.current;
+
+    Promise.resolve().then(() => {
+      if (
+        active &&
+        !settled &&
+        isMountedRef.current &&
+        latestScopeRef.current === scopeAtStart &&
+        reviewRequestSeqRef.current === reqId
+      ) {
+        setReviewLookup((prev) => ({
+          scopeKey: scopeAtStart,
+          status: "loading",
+          reviews: prev?.scopeKey === scopeAtStart ? prev.reviews : [],
+        }));
+      }
+    });
+
+    reviewService
+      .getMyReviews()
+      .then((reviews) => {
+        settled = true;
+        if (
+          !active ||
+          !isMountedRef.current ||
+          latestScopeRef.current !== scopeAtStart ||
+          reviewRequestSeqRef.current !== reqId
+        ) {
+          return;
+        }
+        setReviewLookup({
+          scopeKey: scopeAtStart,
+          status: "success",
+          reviews: Array.isArray(reviews) ? reviews : [],
+        });
+      })
+      .catch(() => {
+        settled = true;
+        if (
+          !active ||
+          !isMountedRef.current ||
+          latestScopeRef.current !== scopeAtStart ||
+          reviewRequestSeqRef.current !== reqId
+        ) {
+          return;
+        }
+        setReviewLookup((prev) => ({
+          scopeKey: scopeAtStart,
+          status: "error",
+          reviews: prev?.scopeKey === scopeAtStart ? prev.reviews : [],
+        }));
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [reviewScopeKey]);
+
+  const orderReviewByProductId = useMemo(() => {
+    const map = new Map<string, OrderMyReview>();
+    if (!order?.id || !activeReviewLookup || activeReviewLookup.status !== "success") {
+      return map;
+    }
+    for (const review of activeReviewLookup.reviews) {
+      if (review.order?.id === order.id && review.product?.id) {
+        map.set(review.product.id, review);
+      }
+    }
+    return map;
+  }, [activeReviewLookup, order]);
+
+  const activeReviewTarget =
+    reviewTarget && reviewScopeKey && reviewTarget.scopeKey === reviewScopeKey
+      ? reviewTarget
+      : null;
+
+  const reviewModalEligibility: ReviewEligibilityResponse | null = useMemo(() => {
+    if (
+      !activeReviewTarget ||
+      !order ||
+      !reviewScopeKey ||
+      activeReviewTarget.scopeKey !== reviewScopeKey ||
+      activeReviewLookup?.status !== "success"
+    ) {
+      return null;
+    }
+    const existing = activeReviewTarget.existingReview;
+    return {
+      productId: activeReviewTarget.productId,
+      productName: activeReviewTarget.productName,
+      productSlug: "",
+      isEligible: true,
+      canReview: !existing,
+      eligibleOrders: existing
+        ? []
+        : [
+            {
+              id: order.id,
+              orderNumber: order.orderNumber || order.id,
+              deliveredAt: order.createdAt || new Date().toISOString(),
+            },
+          ],
+      existingReviews: existing
+        ? [
+            {
+              id: existing.id,
+              orderId: order.id,
+              rating: existing.rating,
+              title: existing.title,
+              comment: existing.comment,
+              images: existing.images || [],
+              createdAt: new Date().toISOString(),
+            },
+          ]
+        : [],
+    };
+  }, [activeReviewTarget, order, reviewScopeKey, activeReviewLookup]);
 
   const handleCopyOtp = (otp: string) => {
     navigator.clipboard.writeText(otp);
@@ -489,37 +719,111 @@ export default function OrderTrackingPage() {
                 Items in This Bento
               </h2>
 
+              {Boolean(reviewScopeKey) && reviewLookupStatus === "error" && (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+                  <span>Couldn&apos;t load your review status for these items.</span>
+                  <button
+                    type="button"
+                    onClick={loadMyReviews}
+                    className="inline-flex items-center gap-1 font-semibold text-[#354B35] hover:underline cursor-pointer shrink-0"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    Retry
+                  </button>
+                </div>
+              )}
+
               <div className="divide-y divide-[#F0ECE1]">
-                {order.items.map((item, idx) => (
-                  <div key={idx} className="py-3 flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-3">
-                      {item.productImage && (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={item.productImage}
-                          alt={item.productName}
-                          className="w-12 h-12 rounded-xl object-cover border border-[#E5DFC5]"
-                        />
-                      )}
-                      <div>
-                        <div className="font-bold text-[#222922]">
-                          {item.quantity}x {item.productName}
-                        </div>
-                        {item.variantName && (
-                          <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 mt-0.5">
-                            {item.variantName}
-                          </span>
+                {order.items.map((item, idx) => {
+                  const canReviewItem =
+                    Boolean(reviewScopeKey) &&
+                    Boolean(item.productId) &&
+                    reviewLookupStatus === "success";
+                  const existingReview = canReviewItem
+                    ? orderReviewByProductId.get(item.productId)
+                    : undefined;
+
+                  return (
+                    <div key={idx} className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-3">
+                        {item.productImage && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={item.productImage}
+                            alt={item.productName}
+                            className="w-12 h-12 rounded-xl object-cover border border-[#E5DFC5]"
+                          />
                         )}
-                        <div className="text-[11px] text-[#6B776A]">
-                          ₹{item.price} each
+                        <div>
+                          <div className="font-bold text-[#222922]">
+                            {item.quantity}x {item.productName}
+                          </div>
+                          {item.variantName && (
+                            <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 mt-0.5">
+                              {item.variantName}
+                            </span>
+                          )}
+                          <div className="text-[11px] text-[#6B776A]">
+                            ₹{item.price} each
+                          </div>
                         </div>
                       </div>
+                      <div className="flex items-center justify-between sm:justify-end gap-3 pl-15 sm:pl-0">
+                        {canReviewItem && (
+                          existingReview ? (
+                            <div className="flex items-center gap-2">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
+                                <CheckCircle2 className="w-3 h-3" />
+                                Reviewed ({existingReview.rating}★)
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setReviewTarget({
+                                    scopeKey: reviewScopeKey,
+                                    productId: item.productId,
+                                    productName: item.productName,
+                                    existingReview: {
+                                      id: existingReview.id,
+                                      rating: existingReview.rating,
+                                      title: existingReview.title,
+                                      comment: existingReview.comment,
+                                      images: existingReview.images,
+                                      orderId: order.id,
+                                    },
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[#E5DFC5] bg-[#FAF8F2] hover:bg-[#F0ECE1] text-[#354B35] text-[11px] font-semibold transition-colors cursor-pointer"
+                              >
+                                <Edit2 className="w-3 h-3" />
+                                Edit Review
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReviewTarget({
+                                  scopeKey: reviewScopeKey,
+                                  productId: item.productId,
+                                  productName: item.productName,
+                                  existingReview: null,
+                                })
+                              }
+                              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[#354B35]/25 bg-[#F7F3EA] hover:bg-[#354B35] hover:text-white text-[#354B35] text-[11px] font-semibold transition-colors cursor-pointer"
+                            >
+                              <Star className="w-3 h-3" />
+                              Write a Review
+                            </button>
+                          )
+                        )}
+                        <span className="font-bold text-[#354B35]">
+                          ₹{item.price * item.quantity}
+                        </span>
+                      </div>
                     </div>
-                    <span className="font-bold text-[#354B35]">
-                      ₹{item.price * item.quantity}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* Price Breakdown */}
@@ -697,6 +1001,30 @@ export default function OrderTrackingPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {activeReviewTarget && reviewModalEligibility && (
+        <ReviewModal
+          key={`${activeReviewTarget.scopeKey}-${activeReviewTarget.productId}-${activeReviewTarget.existingReview?.id || "new"}`}
+          productId={activeReviewTarget.productId}
+          productName={activeReviewTarget.productName}
+          eligibility={reviewModalEligibility}
+          initialReview={activeReviewTarget.existingReview || null}
+          isOpen={true}
+          onClose={() => setReviewTarget(null)}
+          onSuccess={() => {
+            const wasEdit = Boolean(activeReviewTarget.existingReview);
+            setReviewTarget(null);
+            loadMyReviews();
+            showToast({
+              type: "success",
+              title: wasEdit ? "Review updated!" : "Thank you for your review!",
+              message: wasEdit
+                ? "Your changes have been saved."
+                : "Your feedback helps other customers.",
+            });
+          }}
+        />
       )}
 
       <Footer />
