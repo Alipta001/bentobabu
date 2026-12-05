@@ -32,6 +32,7 @@ const CancellationRequest = require('./CancellationRequest');
 const Offer = require('./Offer');
 const OfferUsage = require('./OfferUsage');
 const OfferUserCounter = require('./OfferUserCounter');
+const ManualRevenueEntry = require('./ManualRevenueEntry');
 
 module.exports = {
   User,
@@ -68,5 +69,6 @@ module.exports = {
   Offer,
   OfferUsage,
   OfferUserCounter,
+  ManualRevenueEntry,
 };
 
