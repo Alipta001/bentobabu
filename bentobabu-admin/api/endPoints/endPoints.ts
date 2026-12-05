@@ -191,4 +191,10 @@ export const ADMIN_API_ENDPOINTS = {
     UPDATE_STATUS: (id: string) => `/admin/reviews/${id}/status`,
     DELETE: (id: string) => `/admin/reviews/${id}`,
   },
+  MANUAL_REVENUE: {
+    LIST: "/admin/manual-revenue",
+    CREATE: "/admin/manual-revenue",
+    CORRECT: (id: string) => `/admin/manual-revenue/${id}`,
+    VOID: (id: string) => `/admin/manual-revenue/${id}/void`,
+  },
 } as const;

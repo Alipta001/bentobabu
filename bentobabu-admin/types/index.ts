@@ -722,7 +722,10 @@ export interface DashboardOverviewResponse {
   startDate: string;
   endDate: string;
   kpis: {
-    totalRevenue: KpiCardData;
+    totalRevenue: KpiCardData & {
+      orderRevenue?: number;
+      manualRevenue?: number;
+    };
     totalOrders: KpiCardData;
     completedOrders: KpiCardData;
     averageOrderValue: KpiCardData;
@@ -749,6 +752,8 @@ export interface DashboardRevenueResponse {
   summary: {
     totalRevenue: number;
     grossSales: number;
+    orderRevenue?: number;
+    manualRevenue?: number;
     totalPaidOrders: number;
     averageOrderValue: number;
     breakdown: {
@@ -756,6 +761,8 @@ export interface DashboardRevenueResponse {
       deliveryCharges: number;
       discounts: number;
       taxes: number;
+      orderRevenue?: number;
+      manualRevenue?: number;
       actualCollectedAmount: number;
       refunds: number;
     };
@@ -763,6 +770,7 @@ export interface DashboardRevenueResponse {
   timeline: Array<{
     date: string;
     revenue: number;
+    manualRevenue?: number;
     paidOrdersCount: number;
     discounts: number;
     deliveryFees: number;
@@ -927,4 +935,102 @@ export interface ServiceExpansionLocationsResponse {
     hasNextPage: boolean;
     hasPrevPage: boolean;
   };
+}
+
+export type ManualRevenuePaymentMethod =
+  | "CASH"
+  | "UPI"
+  | "BANK_TRANSFER"
+  | "CARD"
+  | "OTHER";
+
+export type ManualRevenueStatus = "ACTIVE" | "VOIDED";
+
+export interface ManualRevenueActor {
+  _id?: string;
+  id?: string;
+  name?: string;
+  email?: string;
+}
+
+export interface ManualRevenueAuditEvent {
+  action: "CREATED" | "CORRECTED" | "VOIDED";
+  actor: string | ManualRevenueActor;
+  timestamp: string;
+  reason: string;
+  previousValues?: Record<string, unknown> | null;
+}
+
+export interface ManualRevenueEntry {
+  id: string;
+  amount: number;
+  currency: string;
+  saleDate: string;
+  paymentMethod: ManualRevenuePaymentMethod;
+  referenceNumber?: string;
+  customerName?: string;
+  customerPhone?: string;
+  description: string;
+  notes?: string;
+  status: ManualRevenueStatus;
+  createdBy: string | ManualRevenueActor;
+  updatedBy?: string | ManualRevenueActor | null;
+  voidedBy?: string | ManualRevenueActor | null;
+  voidedAt?: string | null;
+  voidReason?: string;
+  idempotencyKey: string;
+  auditTrail: ManualRevenueAuditEvent[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ManualRevenueListParams {
+  page?: number;
+  limit?: number;
+  startDate?: string;
+  endDate?: string;
+  paymentMethod?: ManualRevenuePaymentMethod | "ALL";
+  status?: ManualRevenueStatus | "ALL";
+}
+
+export interface ManualRevenueListResponse {
+  entries: ManualRevenueEntry[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+  totals: {
+    activeTotalAmount: number;
+    activeCount: number;
+  };
+}
+
+export interface CreateManualRevenuePayload {
+  amount: number;
+  saleDate?: string;
+  paymentMethod: ManualRevenuePaymentMethod;
+  referenceNumber?: string;
+  customerName?: string;
+  customerPhone?: string;
+  description: string;
+  notes?: string;
+  idempotencyKey: string;
+}
+
+export interface CorrectManualRevenuePayload {
+  amount?: number;
+  saleDate?: string;
+  paymentMethod?: ManualRevenuePaymentMethod;
+  referenceNumber?: string;
+  customerName?: string;
+  customerPhone?: string;
+  description?: string;
+  notes?: string;
+  reason: string;
+}
+
+export interface VoidManualRevenuePayload {
+  reason: string;
 }

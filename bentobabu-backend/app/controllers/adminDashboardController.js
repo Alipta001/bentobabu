@@ -7,6 +7,7 @@ const {
   DeliveryZone,
   DeliveryPartnerPresence,
   ServiceExpansionVote,
+  ManualRevenueEntry,
 } = require('../models');
 const { redisGet, redisSet } = require('../config/redis');
 
@@ -229,6 +230,8 @@ class AdminDashboardController {
         statusCountsAgg,
         activeProductsCount,
         lowStockCount,
+        curManualRevenueAgg,
+        prevManualRevenueAgg,
       ] = await Promise.all([
         // 1. Total lifetime registered customers
         User.countDocuments({ role: 'CUSTOMER' }),
@@ -355,6 +358,36 @@ class AdminDashboardController {
           isActive: true,
           $expr: { $lte: ['$stockQuantity', { $ifNull: ['$lowStockThreshold', 5] }] },
         }),
+        // 13. Current period active manual offline revenue
+        ManualRevenueEntry.aggregate([
+          {
+            $match: {
+              status: 'ACTIVE',
+              saleDate: { $gte: startDate, $lte: endDate },
+            },
+          },
+          {
+            $group: {
+              _id: null,
+              totalRevenue: { $sum: '$amount' },
+            },
+          },
+        ]),
+        // 14. Previous period active manual offline revenue
+        ManualRevenueEntry.aggregate([
+          {
+            $match: {
+              status: 'ACTIVE',
+              saleDate: { $gte: prevStartDate, $lte: prevEndDate },
+            },
+          },
+          {
+            $group: {
+              _id: null,
+              totalRevenue: { $sum: '$amount' },
+            },
+          },
+        ]),
       ]);
 
       // Current calculations
@@ -363,8 +396,10 @@ class AdminDashboardController {
       const curCancelledOrders = curOrdersAgg[0]?.cancelledOrders || 0;
       const curGrossRevenue = curRevenueAgg[0]?.totalRevenue || 0;
       const curRefunds = curRevenueAgg[0]?.totalRefunds || 0;
-      const curNetRevenue = Math.max(0, curGrossRevenue - curRefunds);
-      const curAOV = curCompletedOrders > 0 ? curNetRevenue / curCompletedOrders : (curTotalOrders > 0 ? curNetRevenue / curTotalOrders : 0);
+      const curOrderRevenue = Math.max(0, curGrossRevenue - curRefunds);
+      const curManualRevenue = curManualRevenueAgg[0]?.totalRevenue || 0;
+      const curNetRevenue = curOrderRevenue + curManualRevenue;
+      const curAOV = curCompletedOrders > 0 ? curOrderRevenue / curCompletedOrders : (curTotalOrders > 0 ? curOrderRevenue / curTotalOrders : 0);
       const curActiveCustomers = activeCustomersCurAgg[0]?.total || 0;
       const curCancellationRate = curTotalOrders > 0 ? (curCancelledOrders / curTotalOrders) * 100 : 0;
 
@@ -374,8 +409,10 @@ class AdminDashboardController {
       const prevCancelledOrders = prevOrdersAgg[0]?.cancelledOrders || 0;
       const prevGrossRevenue = prevRevenueAgg[0]?.totalRevenue || 0;
       const prevRefunds = prevRevenueAgg[0]?.totalRefunds || 0;
-      const prevNetRevenue = Math.max(0, prevGrossRevenue - prevRefunds);
-      const prevAOV = prevCompletedOrders > 0 ? prevNetRevenue / prevCompletedOrders : (prevTotalOrders > 0 ? prevNetRevenue / prevTotalOrders : 0);
+      const prevOrderRevenue = Math.max(0, prevGrossRevenue - prevRefunds);
+      const prevManualRevenue = prevManualRevenueAgg[0]?.totalRevenue || 0;
+      const prevNetRevenue = prevOrderRevenue + prevManualRevenue;
+      const prevAOV = prevCompletedOrders > 0 ? prevOrderRevenue / prevCompletedOrders : (prevTotalOrders > 0 ? prevOrderRevenue / prevTotalOrders : 0);
       const prevActiveCustomers = activeCustomersPrevAgg[0]?.total || 0;
       const prevCancellationRate = prevTotalOrders > 0 ? (prevCancelledOrders / prevTotalOrders) * 100 : 0;
 
@@ -404,6 +441,8 @@ class AdminDashboardController {
             totalRevenue: {
               value: Math.round(curNetRevenue * 100) / 100,
               prevValue: Math.round(prevNetRevenue * 100) / 100,
+              orderRevenue: Math.round(curOrderRevenue * 100) / 100,
+              manualRevenue: Math.round(curManualRevenue * 100) / 100,
               ...calculateGrowth(curNetRevenue, prevNetRevenue),
             },
             totalOrders: {
@@ -476,70 +515,108 @@ class AdminDashboardController {
       const cached = await redisGet(CACHE_KEY);
       if (cached) return res.status(200).json(cached);
 
-      const [revenueTimelineAgg, financialBreakdownAgg] = await Promise.all([
-        // Daily revenue grouped by IST calendar date
-        Order.aggregate([
-          {
-            $match: {
-              ...REVENUE_MATCH_CONDITION,
-              createdAt: { $gte: startDate, $lte: endDate },
-            },
-          },
-          {
-            $group: {
-              _id: {
-                $dateToString: {
-                  format: groupByFormat,
-                  date: '$createdAt',
-                  timezone: IST_TZ_STRING,
-                },
-              },
-              revenue: { $sum: '$grandTotal' },
-              paidOrdersCount: { $sum: 1 },
-              discounts: { $sum: '$couponDiscount' },
-              deliveryFees: { $sum: '$deliveryCharge' },
-              taxes: { $sum: '$taxAmount' },
-              refunds: {
-                $sum: {
-                  $ifNull: [
-                    '$paymentDetails.refundAmount',
-                    { $cond: [{ $eq: ['$paymentStatus', 'REFUNDED'] }, '$grandTotal', 0] },
-                  ],
-                },
+      const [revenueTimelineAgg, financialBreakdownAgg, manualTimelineAgg, manualTotalAgg] =
+        await Promise.all([
+          // Daily revenue grouped by IST calendar date
+          Order.aggregate([
+            {
+              $match: {
+                ...REVENUE_MATCH_CONDITION,
+                createdAt: { $gte: startDate, $lte: endDate },
               },
             },
-          },
-          { $sort: { _id: 1 } },
-        ]),
-        // Comprehensive financial component breakdown
-        Order.aggregate([
-          {
-            $match: {
-              ...REVENUE_MATCH_CONDITION,
-              createdAt: { $gte: startDate, $lte: endDate },
-            },
-          },
-          {
-            $group: {
-              _id: null,
-              itemSubtotal: { $sum: '$itemTotal' },
-              deliveryCharges: { $sum: '$deliveryCharge' },
-              discounts: { $sum: '$couponDiscount' },
-              taxes: { $sum: '$taxAmount' },
-              grandTotal: { $sum: '$grandTotal' },
-              refunds: {
-                $sum: {
-                  $ifNull: [
-                    '$paymentDetails.refundAmount',
-                    { $cond: [{ $eq: ['$paymentStatus', 'REFUNDED'] }, '$grandTotal', 0] },
-                  ],
+            {
+              $group: {
+                _id: {
+                  $dateToString: {
+                    format: groupByFormat,
+                    date: '$createdAt',
+                    timezone: IST_TZ_STRING,
+                  },
+                },
+                revenue: { $sum: '$grandTotal' },
+                paidOrdersCount: { $sum: 1 },
+                discounts: { $sum: '$couponDiscount' },
+                deliveryFees: { $sum: '$deliveryCharge' },
+                taxes: { $sum: '$taxAmount' },
+                refunds: {
+                  $sum: {
+                    $ifNull: [
+                      '$paymentDetails.refundAmount',
+                      { $cond: [{ $eq: ['$paymentStatus', 'REFUNDED'] }, '$grandTotal', 0] },
+                    ],
+                  },
                 },
               },
-              orderCount: { $sum: 1 },
             },
-          },
-        ]),
-      ]);
+            { $sort: { _id: 1 } },
+          ]),
+          // Comprehensive financial component breakdown
+          Order.aggregate([
+            {
+              $match: {
+                ...REVENUE_MATCH_CONDITION,
+                createdAt: { $gte: startDate, $lte: endDate },
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                itemSubtotal: { $sum: '$itemTotal' },
+                deliveryCharges: { $sum: '$deliveryCharge' },
+                discounts: { $sum: '$couponDiscount' },
+                taxes: { $sum: '$taxAmount' },
+                grandTotal: { $sum: '$grandTotal' },
+                refunds: {
+                  $sum: {
+                    $ifNull: [
+                      '$paymentDetails.refundAmount',
+                      { $cond: [{ $eq: ['$paymentStatus', 'REFUNDED'] }, '$grandTotal', 0] },
+                    ],
+                  },
+                },
+                orderCount: { $sum: 1 },
+              },
+            },
+          ]),
+          // Active manual offline revenue grouped by IST saleDate
+          ManualRevenueEntry.aggregate([
+            {
+              $match: {
+                status: 'ACTIVE',
+                saleDate: { $gte: startDate, $lte: endDate },
+              },
+            },
+            {
+              $group: {
+                _id: {
+                  $dateToString: {
+                    format: groupByFormat,
+                    date: '$saleDate',
+                    timezone: IST_TZ_STRING,
+                  },
+                },
+                manualRevenue: { $sum: '$amount' },
+              },
+            },
+            { $sort: { _id: 1 } },
+          ]),
+          // Active manual offline revenue total for the period
+          ManualRevenueEntry.aggregate([
+            {
+              $match: {
+                status: 'ACTIVE',
+                saleDate: { $gte: startDate, $lte: endDate },
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                totalAmount: { $sum: '$amount' },
+              },
+            },
+          ]),
+        ]);
 
       // Build continuous zero-filled timeline for all days in range
       const dateList = generateDateRangeList(startDate, endDate);
@@ -547,12 +624,19 @@ class AdminDashboardController {
       revenueTimelineAgg.forEach((pt) => {
         aggMap.set(pt._id, pt);
       });
+      const manualMap = new Map();
+      manualTimelineAgg.forEach((pt) => {
+        manualMap.set(pt._id, pt.manualRevenue || 0);
+      });
 
       const timeline = dateList.map((d) => {
         const pt = aggMap.get(d);
+        const orderDayRevenue = pt ? pt.revenue : 0;
+        const manualDayRevenue = manualMap.get(d) || 0;
         return {
           date: d,
-          revenue: pt ? Math.round(pt.revenue * 100) / 100 : 0,
+          revenue: Math.round((orderDayRevenue + manualDayRevenue) * 100) / 100,
+          manualRevenue: Math.round(manualDayRevenue * 100) / 100,
           paidOrdersCount: pt ? pt.paidOrdersCount : 0,
           discounts: pt ? Math.round(pt.discounts * 100) / 100 : 0,
           deliveryFees: pt ? Math.round(pt.deliveryFees * 100) / 100 : 0,
@@ -571,8 +655,11 @@ class AdminDashboardController {
         orderCount: 0,
       };
 
-      const actualCollectedAmount = Math.max(0, fb.grandTotal - fb.refunds);
-      const aov = fb.orderCount > 0 ? actualCollectedAmount / fb.orderCount : 0;
+      const orderCollectedAmount = Math.max(0, fb.grandTotal - fb.refunds);
+      const manualRevenueTotal = manualTotalAgg[0]?.totalAmount || 0;
+      const actualCollectedAmount = orderCollectedAmount + manualRevenueTotal;
+      const combinedGrossSales = fb.grandTotal + manualRevenueTotal;
+      const aov = fb.orderCount > 0 ? orderCollectedAmount / fb.orderCount : 0;
 
       const responsePayload = {
         success: true,
@@ -582,7 +669,9 @@ class AdminDashboardController {
           endDate,
           summary: {
             totalRevenue: Math.round(actualCollectedAmount * 100) / 100,
-            grossSales: Math.round(fb.grandTotal * 100) / 100,
+            grossSales: Math.round(combinedGrossSales * 100) / 100,
+            orderRevenue: Math.round(orderCollectedAmount * 100) / 100,
+            manualRevenue: Math.round(manualRevenueTotal * 100) / 100,
             totalPaidOrders: fb.orderCount,
             averageOrderValue: Math.round(aov * 100) / 100,
             breakdown: {
@@ -590,6 +679,8 @@ class AdminDashboardController {
               deliveryCharges: Math.round(fb.deliveryCharges * 100) / 100,
               discounts: Math.round(fb.discounts * 100) / 100,
               taxes: Math.round(fb.taxes * 100) / 100,
+              orderRevenue: Math.round(orderCollectedAmount * 100) / 100,
+              manualRevenue: Math.round(manualRevenueTotal * 100) / 100,
               actualCollectedAmount: Math.round(actualCollectedAmount * 100) / 100,
               refunds: Math.round(fb.refunds * 100) / 100,
             },

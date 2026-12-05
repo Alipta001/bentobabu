@@ -11,6 +11,7 @@ import { menuService } from "@/services/menuService";
 import { customerService } from "@/services/customerService";
 import { userService, CreateStaffPayload } from "@/services/userService";
 import { revenueService } from "@/services/revenueService";
+import { manualRevenueService } from "@/services/manualRevenueService";
 import { paymentService } from "@/services/paymentService";
 import { couponService } from "@/services/couponService";
 import { deliveryService } from "@/services/deliveryService";
@@ -1428,6 +1429,74 @@ export function useRetryRefund() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "cancellationRequests"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
+    },
+  });
+}
+
+// ==========================================
+// MANUAL OFFLINE REVENUE HOOKS
+// ==========================================
+
+export function useManualRevenueEntries(params?: import("@/types").ManualRevenueListParams) {
+  const isAuthReady = useAdminQueryReady();
+  return useQuery({
+    queryKey: ["admin", "manualRevenue", params],
+    queryFn: () => manualRevenueService.list(params),
+    staleTime: 30 * 1000,
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
+  });
+}
+
+function invalidateManualAndDashboardRevenue(queryClient: ReturnType<typeof useQueryClient>) {
+  queryClient.invalidateQueries({ queryKey: ["admin", "manualRevenue"] });
+  queryClient.invalidateQueries({ queryKey: ["admin", "dashboard", "summary"] });
+  queryClient.invalidateQueries({ queryKey: ["admin", "dashboard", "revenue"] });
+  queryClient.invalidateQueries({ queryKey: ["admin", "dashboard", "overview"] });
+  queryClient.invalidateQueries({ queryKey: ["admin", "revenueSummary"] });
+  queryClient.invalidateQueries({ queryKey: ["admin", "revenueAnalytics"] });
+  queryClient.invalidateQueries({ queryKey: ["admin", "kpis"] });
+}
+
+export function useCreateManualRevenue() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: import("@/types").CreateManualRevenuePayload) =>
+      manualRevenueService.create(payload),
+    onSuccess: () => {
+      invalidateManualAndDashboardRevenue(queryClient);
+    },
+  });
+}
+
+export function useCorrectManualRevenue() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      payload,
+    }: {
+      id: string;
+      payload: import("@/types").CorrectManualRevenuePayload;
+    }) => manualRevenueService.correct(id, payload),
+    onSuccess: () => {
+      invalidateManualAndDashboardRevenue(queryClient);
+    },
+  });
+}
+
+export function useVoidManualRevenue() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      payload,
+    }: {
+      id: string;
+      payload: import("@/types").VoidManualRevenuePayload;
+    }) => manualRevenueService.voidEntry(id, payload),
+    onSuccess: () => {
+      invalidateManualAndDashboardRevenue(queryClient);
     },
   });
 }

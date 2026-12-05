@@ -4,6 +4,8 @@ import { ADMIN_API_ENDPOINTS } from "@/api/endPoints/endPoints";
 export interface RevenueSummary {
   grossSales: number;
   netSales: number;
+  orderRevenue: number;
+  manualRevenue: number;
   totalDiscounts: number;
   deliveryCharges: number;
   taxCollected: number;
@@ -22,10 +24,17 @@ export const revenueService = {
         data: {
           summary: {
             totalRevenue: number;
+            orderRevenue?: number;
+            manualRevenue?: number;
             totalPaidOrders: number;
             averageOrderValue: number;
-            totalDiscounts: number;
-            totalDeliveryFees: number;
+            breakdown?: {
+              discounts?: number;
+              deliveryCharges?: number;
+              taxes?: number;
+              orderRevenue?: number;
+              manualRevenue?: number;
+            };
           };
         };
       }>(ADMIN_API_ENDPOINTS.DASHBOARD.REVENUE, { params: { period } }),
@@ -41,22 +50,25 @@ export const revenueService = {
       totalRevenue: 0,
       totalPaidOrders: 0,
       averageOrderValue: 0,
-      totalDiscounts: 0,
-      totalDeliveryFees: 0,
     };
 
     const pBreakdown = orderRes.data?.data?.paymentStatusBreakdown || [];
     const getCount = (st: string) => pBreakdown.find((x) => x.status === st)?.count || 0;
 
     const grossSales = s.totalRevenue || 0;
-    const deliveryCharges = s.totalDeliveryFees || 0;
-    const totalDiscounts = s.totalDiscounts || 0;
-    const taxCollected = Math.round(grossSales * 0.05); // 5% GST on food
+    const manualRevenue = s.manualRevenue ?? s.breakdown?.manualRevenue ?? 0;
+    const orderRevenue =
+      s.orderRevenue ?? s.breakdown?.orderRevenue ?? Math.max(0, grossSales - manualRevenue);
+    const deliveryCharges = s.breakdown?.deliveryCharges ?? 0;
+    const totalDiscounts = s.breakdown?.discounts ?? 0;
+    const taxCollected = s.breakdown?.taxes ?? Math.round(orderRevenue * 0.05);
     const netSales = Math.max(0, grossSales - deliveryCharges - taxCollected);
 
     return {
       grossSales,
       netSales,
+      orderRevenue,
+      manualRevenue,
       totalDiscounts,
       deliveryCharges,
       taxCollected,

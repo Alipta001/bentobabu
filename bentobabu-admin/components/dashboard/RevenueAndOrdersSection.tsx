@@ -236,6 +236,27 @@ export function RevenueAndOrdersSection({
             </span>
           </div>
 
+          {typeof bd.manualRevenue === "number" && bd.manualRevenue > 0 && (
+            <>
+              <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#F7F3EA]/70 border border-[#E5DFC5]">
+                <span className="text-[#4A554A] flex items-center gap-1.5 font-medium">
+                  <span>Website Order Revenue:</span>
+                </span>
+                <span className="font-bold text-[#1F271F] font-mono">
+                  ₹{(bd.orderRevenue ?? Math.max(0, bd.actualCollectedAmount - bd.manualRevenue)).toLocaleString("en-IN")}
+                </span>
+              </div>
+              <div className="flex items-center justify-between p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80">
+                <span className="text-amber-900 flex items-center gap-1.5 font-medium">
+                  <span>Offline / Manual Revenue:</span>
+                </span>
+                <span className="font-bold text-amber-900 font-mono">
+                  + ₹{bd.manualRevenue.toLocaleString("en-IN")}
+                </span>
+              </div>
+            </>
+          )}
+
           {bd.refunds > 0 && (
             <div className="flex items-center justify-between p-2.5 rounded-xl bg-red-50 border border-red-200">
               <span className="text-red-700 flex items-center gap-1.5 font-medium">
