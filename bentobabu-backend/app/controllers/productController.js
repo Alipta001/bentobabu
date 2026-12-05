@@ -328,6 +328,9 @@ class ProductController {
       const skipCache = req.query.skipCache === 'true' || req.headers['x-skip-cache'] === 'true';
       const isPublicCacheable =
         !skipCache && req.query.includeInactive !== 'true' && req.query.allStatus !== 'true';
+      const cacheControlHeader = isPublicCacheable
+        ? 'public, max-age=30, stale-while-revalidate=60'
+        : 'private, no-store';
       const cacheSuffix = ProductController.buildProductListCacheSuffix(req.query);
       let cacheKey = `cache:products:list:v1:${cacheSuffix}`;
 
@@ -335,6 +338,7 @@ class ProductController {
         const versionedCache = await getVersionedProductListCache(cacheSuffix);
         cacheKey = versionedCache.cacheKey;
         if (versionedCache.data) {
+          res.set('Cache-Control', cacheControlHeader);
           return res.status(200).json(versionedCache.data);
         }
       }
@@ -613,6 +617,7 @@ class ProductController {
 
       if (!isPublicCacheable) {
         const payload = await executeQuery();
+        res.set('Cache-Control', cacheControlHeader);
         return res.status(200).json(payload);
       }
 
@@ -627,11 +632,13 @@ class ProductController {
 
       try {
         const responsePayload = await pending;
+        res.set('Cache-Control', cacheControlHeader);
         return res.status(200).json(responsePayload);
       } catch (dbErr) {
         const staleFallback = await redisGet(staleKey);
         if (staleFallback) {
           console.warn('[ProductController] Serving stale product cache due to DB error:', dbErr.message);
+          res.set('Cache-Control', 'private, no-store');
           return res.status(200).json(staleFallback);
         }
         throw dbErr;
@@ -682,6 +689,14 @@ class ProductController {
         isAvailable: true,
       }));
 
+      const skipCache = req.query.skipCache === 'true' || req.headers['x-skip-cache'] === 'true';
+      const isPublicCacheable =
+        !skipCache && req.query.includeInactive !== 'true' && req.query.allStatus !== 'true';
+      res.set(
+        'Cache-Control',
+        isPublicCacheable ? 'public, max-age=30, stale-while-revalidate=60' : 'private, no-store'
+      );
+
       res.status(200).json({
         success: true,
         data: mapped,
@@ -711,13 +726,23 @@ class ProductController {
           ? req.query.date.trim()
           : getKolkataDateString();
 
+      const skipCache = req.query.skipCache === 'true' || req.headers['x-skip-cache'] === 'true';
+      const isPublicCacheable =
+        !skipCache && req.query.includeInactive !== 'true' && req.query.allStatus !== 'true';
+      const cacheControlHeader = isPublicCacheable
+        ? 'public, max-age=30, stale-while-revalidate=60'
+        : 'private, no-store';
+
       const cacheKey = `cache:products:detail:${slug.toLowerCase().trim()}:${targetDate}`;
-      const cached = await redisGet(cacheKey);
-      if (cached) {
-        return res.status(200).json({
-          success: true,
-          data: cached,
-        });
+      if (isPublicCacheable) {
+        const cached = await redisGet(cacheKey);
+        if (cached) {
+          res.set('Cache-Control', cacheControlHeader);
+          return res.status(200).json({
+            success: true,
+            data: cached,
+          });
+        }
       }
 
       // Fetch product details and target date's daily menu availability concurrently
@@ -757,6 +782,7 @@ class ProductController {
       productResponse.isAvailable = isAvailableToday;
       productResponse.isSignatureItem = Boolean(product.isSignatureItem);
 
+      res.set('Cache-Control', cacheControlHeader);
       res.status(200).json({
         success: true,
         data: productResponse,

@@ -12,11 +12,17 @@ class CategoryController {
   static async getCategories(req, res, next) {
     try {
       const skipCache = req.query.skipCache === 'true' || req.headers['x-skip-cache'] === 'true';
+      const isPublicCacheable =
+        !skipCache && req.query.includeInactive !== 'true' && req.query.allStatus !== 'true';
+      const cacheControlHeader = isPublicCacheable
+        ? 'public, max-age=30, stale-while-revalidate=60'
+        : 'private, no-store';
       const CACHE_KEY = 'cache:categories:all';
 
-      if (!skipCache && req.query.includeInactive !== 'true') {
+      if (isPublicCacheable) {
         const cached = await redisGet(CACHE_KEY);
         if (cached) {
+          res.set('Cache-Control', cacheControlHeader);
           return res.status(200).json({
             success: true,
             data: cached,
@@ -33,10 +39,11 @@ class CategoryController {
         .sort({ displayOrder: 1, name: 1 })
         .select('name slug description image imageData displayOrder isActive');
 
-      if (!skipCache && req.query.includeInactive !== 'true') {
+      if (isPublicCacheable) {
         await redisSet(CACHE_KEY, categories, 3600); // 1 hour TTL
       }
 
+      res.set('Cache-Control', cacheControlHeader);
       res.status(200).json({
         success: true,
         data: categories,

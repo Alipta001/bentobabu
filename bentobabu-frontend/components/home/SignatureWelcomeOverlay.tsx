@@ -26,6 +26,32 @@ function getReducedMotionSnapshot(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+function shouldUseStaticWelcomeExperience(): boolean {
+  if (typeof window === "undefined") return true;
+  if (getReducedMotionSnapshot()) return true;
+
+  // Use lightweight static fallback on mobile viewports (< 768px)
+  if (
+    window.innerWidth < 768 ||
+    (typeof window.matchMedia === "function" &&
+      window.matchMedia("(max-width: 767px)").matches)
+  ) {
+    return true;
+  }
+
+  // Respect Data Saver and slow mobile connections where Network Information API is available
+  const nav = window.navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string };
+  };
+  const conn = nav.connection;
+  if (conn?.saveData === true) return true;
+  if (conn?.effectiveType && ["slow-2g", "2g", "3g"].includes(conn.effectiveType)) {
+    return true;
+  }
+
+  return false;
+}
+
 export function SignatureWelcomeOverlay() {
   const [mode, setMode] = useState<OverlayMode>("idle");
   const [videoReady, setVideoReady] = useState(false);
@@ -60,7 +86,7 @@ export function SignatureWelcomeOverlay() {
     }
 
     let cancelled = false;
-    const prefersReduced = getReducedMotionSnapshot();
+    const useStaticExperience = shouldUseStaticWelcomeExperience();
 
     // Run as a microtask so the overlay mounts before the first paint while remaining React Strict Mode-safe
     queueMicrotask(() => {
@@ -71,8 +97,8 @@ export function SignatureWelcomeOverlay() {
         // Ignore storage write error after check
       }
       setVideoReady(false);
-      setBrandRevealed(prefersReduced);
-      setMode(prefersReduced ? "reduced" : "cinematic");
+      setBrandRevealed(useStaticExperience);
+      setMode(useStaticExperience ? "reduced" : "cinematic");
     });
 
     return () => {
@@ -212,8 +238,8 @@ export function SignatureWelcomeOverlay() {
         </div>
       )}
 
-      {/* Calm Static Fallback for Reduced Motion or Video Error */}
-      {mode === "reduced" && (
+      {/* Calm Static Fallback for Mobile, Constrained Networks, Reduced Motion, or Video Preparation */}
+      {(mode === "reduced" || (mode === "cinematic" && !videoReady)) && (
         <div className="absolute inset-0 bg-[#2B432B]">
           <Image
             src={INTRO_FALLBACK_IMAGE_SRC}
