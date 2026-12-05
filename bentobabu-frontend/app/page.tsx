@@ -213,10 +213,10 @@ const faqs = [
     q: "What is your delivery turnaround time?",
     a: "We deliver within 45 to 60 minutes of Rider confirmation. Each order is prepared in our Barrackpore kitchen and carefully packed for delivery.",
   },
-  {
-    q: "Are the nutritional metrics (calories, protein) lab-tested?",
-    a: "Yes. Every standardized recipe is formulated in consultation with certified clinical sports nutritionists and verified with standard food testing databases for exact macro distributions.",
-  },
+  // {
+  //   q: "Are the nutritional metrics (calories, protein) lab-tested?",
+  //   a: "Yes. Every standardized recipe is formulated in consultation with certified clinical sports nutritionists and verified with standard food testing databases for exact macro distributions.",
+  // },
   // {
   //   q: "Do you offer daily or weekly office meal subscriptions?",
   //   a: "Yes, our Executive and Fitness Meal subscriptions allow you to pre-schedule your work lunches or post-workout meals from Monday through Friday with flexible pause and cancel options.",
