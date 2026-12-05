@@ -27,6 +27,7 @@ import {
   useOrders,
   useAddresses,
   useSaveAddress,
+  useUpdateAddress,
   useUserProfile,
   useUpdateProfile,
   QUERY_KEYS,
@@ -37,7 +38,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { buildLoginUrl } from "@/lib/authRedirect";
 import { reviewService } from "@/services/reviewService";
 import { useToast } from "@/context/ToastContext";
-import { ReviewEligibilityResponse, ReviewImage } from "@/types";
+import { Address, ReviewEligibilityResponse, ReviewImage } from "@/types";
 
 const ReviewModal = dynamic(
   () => import("@/components/product/ReviewModal").then((mod) => mod.ReviewModal),
@@ -102,8 +103,9 @@ function AccountContent() {
   const [profileErrorMsg, setProfileErrorMsg] = useState("");
   const updateProfileMutation = useUpdateProfile();
 
-  // New Address State
+  // New / Edit Address State
   const [showAddAddress, setShowAddAddress] = useState(false);
+  const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
   const [addressError, setAddressError] = useState("");
   const [newAddr, setNewAddr] = useState({
     fullName: "",
@@ -121,6 +123,7 @@ function AccountContent() {
   const { data: orders = [], isLoading: isOrdersLoading } = useOrders(!!user);
   const { data: addresses = [], refetch: refetchAddresses } = useAddresses(!!user);
   const saveAddressMutation = useSaveAddress();
+  const updateAddressMutation = useUpdateAddress();
   const { showToast } = useToast();
 
   const [reviewLookup, setReviewLookup] = useState<{
@@ -416,6 +419,47 @@ function AccountContent() {
     }
   };
 
+  const resetAddressForm = () => {
+    setShowAddAddress(false);
+    setEditingAddressId(null);
+    setAddressError("");
+    setNewAddr({
+      fullName: "",
+      phone: "",
+      houseNo: "",
+      street: "",
+      landmark: "",
+      city: "Barrackpore",
+      state: "West Bengal",
+      pincode: "700120",
+      addressType: "HOME",
+      isDefault: false,
+    });
+  };
+
+  const handleStartEditAddress = (addr: Address) => {
+    setEditingAddressId(addr.id);
+    setAddressError("");
+    setNewAddr({
+      fullName: addr.fullName || addr.name || "",
+      phone: addr.phone || "",
+      houseNo: addr.houseNo || "",
+      street: addr.street || "",
+      landmark: addr.landmark || "",
+      city: addr.city || "Barrackpore",
+      state: addr.state || "West Bengal",
+      pincode: addr.pincode || "700120",
+      addressType: (
+        (addr.addressType || addr.type || "HOME").toUpperCase() as
+          | "HOME"
+          | "WORK"
+          | "OTHER"
+      ),
+      isDefault: Boolean(addr.isDefault),
+    });
+    setShowAddAddress(true);
+  };
+
   const handleCreateAddress = async (e: React.FormEvent) => {
     e.preventDefault();
     setAddressError("");
@@ -434,34 +478,43 @@ function AccountContent() {
       return;
     }
 
-    try {
-      await saveAddressMutation.mutateAsync({
-        fullName: newAddr.fullName || user?.name || "Customer",
-        phone: phoneClean,
-        addressLine: `${newAddr.houseNo}, ${newAddr.street}`,
-        houseNo: newAddr.houseNo,
-        street: newAddr.street,
-        landmark: newAddr.landmark,
-        city: newAddr.city,
-        state: newAddr.state,
-        pincode: newAddr.pincode.trim(),
-        addressType: newAddr.addressType,
-        isDefault: newAddr.isDefault || addresses.length === 0,
-      });
+    const payload = {
+      fullName: newAddr.fullName || user?.name || "Customer",
+      phone: phoneClean,
+      addressLine: `${newAddr.houseNo}, ${newAddr.street}`,
+      houseNo: newAddr.houseNo,
+      street: newAddr.street,
+      landmark: newAddr.landmark,
+      city: newAddr.city,
+      state: newAddr.state,
+      pincode: newAddr.pincode.trim(),
+      addressType: newAddr.addressType,
+      isDefault: editingAddressId
+        ? newAddr.isDefault
+        : newAddr.isDefault || addresses.length === 0,
+    };
 
-      setShowAddAddress(false);
-      setNewAddr({
-        fullName: "",
-        phone: "",
-        houseNo: "",
-        street: "",
-        landmark: "",
-        city: "Barrackpore",
-        state: "West Bengal",
-        pincode: "700120",
-        addressType: "HOME",
-        isDefault: false,
-      });
+    try {
+      if (editingAddressId) {
+        await updateAddressMutation.mutateAsync({
+          id: editingAddressId,
+          data: payload,
+        });
+        showToast({
+          type: "success",
+          title: "Address updated!",
+          message: "Your delivery address changes have been saved.",
+        });
+      } else {
+        await saveAddressMutation.mutateAsync(payload);
+        showToast({
+          type: "success",
+          title: "Address saved!",
+          message: "Your new delivery address has been added.",
+        });
+      }
+
+      resetAddressForm();
       refetchAddresses();
     } catch (err: unknown) {
       setAddressError(
@@ -813,7 +866,10 @@ function AccountContent() {
                 </h3>
                 {!showAddAddress && (
                   <button
-                    onClick={() => setShowAddAddress(true)}
+                    onClick={() => {
+                      resetAddressForm();
+                      setShowAddAddress(true);
+                    }}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#354B35] text-white text-xs font-semibold hover:bg-[#253525] cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -822,7 +878,7 @@ function AccountContent() {
                 )}
               </div>
 
-              {/* Add Address Form Box */}
+              {/* Add / Edit Address Form Box */}
               {showAddAddress && (
                 <form
                   onSubmit={handleCreateAddress}
@@ -830,11 +886,13 @@ function AccountContent() {
                 >
                   <div className="flex justify-between items-center pb-2 border-b border-[#F0ECE1]">
                     <h4 className="font-serif font-bold text-base text-[#222922]">
-                      Add New Delivery Location
+                      {editingAddressId
+                        ? "Edit Delivery Address"
+                        : "Add New Delivery Location"}
                     </h4>
                     <button
                       type="button"
-                      onClick={() => setShowAddAddress(false)}
+                      onClick={resetAddressForm}
                       className="text-xs text-gray-500 hover:text-gray-800 underline cursor-pointer"
                     >
                       Cancel
@@ -893,7 +951,7 @@ function AccountContent() {
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                     <input
                       type="text"
                       placeholder="Landmark (Optional)"
@@ -913,6 +971,19 @@ function AccountContent() {
                       }
                       className="px-3.5 py-2.5 rounded-xl bg-[#F7F3EA] border border-[#E5DFC5] text-[#222922]"
                     />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <input
+                      type="text"
+                      required
+                      placeholder="State"
+                      value={newAddr.state}
+                      onChange={(e) =>
+                        setNewAddr({ ...newAddr, state: e.target.value })
+                      }
+                      className="px-3.5 py-2.5 rounded-xl bg-[#F7F3EA] border border-[#E5DFC5] text-[#222922]"
+                    />
                     <input
                       type="text"
                       required
@@ -929,37 +1000,51 @@ function AccountContent() {
                     />
                   </div>
 
-                  <div className="flex items-center gap-4 text-xs pt-1">
-                    <span className="font-semibold text-[#626F62]">Type:</span>
-                    {(["HOME", "WORK", "OTHER"] as const).map((type) => (
-                      <label key={type} className="inline-flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          type="radio"
-                          name="accountAddressType"
-                          value={type}
-                          checked={newAddr.addressType === type}
-                          onChange={() => setNewAddr({ ...newAddr, addressType: type })}
-                          className="text-[#354B35]"
-                        />
-                        <span>{type}</span>
-                      </label>
-                    ))}
+                  <div className="flex flex-wrap items-center justify-between gap-3 text-xs pt-1">
+                    <div className="flex items-center gap-4">
+                      <span className="font-semibold text-[#626F62]">Type:</span>
+                      {(["HOME", "WORK", "OTHER"] as const).map((type) => (
+                        <label key={type} className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="accountAddressType"
+                            value={type}
+                            checked={newAddr.addressType === type}
+                            onChange={() => setNewAddr({ ...newAddr, addressType: type })}
+                            className="text-[#354B35]"
+                          />
+                          <span>{type}</span>
+                        </label>
+                      ))}
+                    </div>
+
+                    <label className="inline-flex items-center gap-2 cursor-pointer text-[#354B35] font-medium">
+                      <input
+                        type="checkbox"
+                        checked={newAddr.isDefault}
+                        onChange={(e) =>
+                          setNewAddr({ ...newAddr, isDefault: e.target.checked })
+                        }
+                        className="rounded text-[#354B35]"
+                      />
+                      <span>Set as default address</span>
+                    </label>
                   </div>
 
                   <div className="flex gap-2 pt-2">
                     <button
                       type="submit"
-                      disabled={saveAddressMutation.isPending}
+                      disabled={saveAddressMutation.isPending || updateAddressMutation.isPending}
                       className="px-6 py-2.5 rounded-full bg-[#354B35] text-white text-xs font-semibold hover:bg-[#253525] disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
                     >
-                      {saveAddressMutation.isPending && (
+                      {(saveAddressMutation.isPending || updateAddressMutation.isPending) && (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       )}
-                      <span>Save Address</span>
+                      <span>{editingAddressId ? "Save Changes" : "Save Address"}</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => setShowAddAddress(false)}
+                      onClick={resetAddressForm}
                       className="px-5 py-2.5 rounded-full border border-gray-300 text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer"
                     >
                       Cancel
@@ -986,13 +1071,25 @@ function AccountContent() {
                         )}
                       </div>
 
-                      <button
-                        onClick={() => handleDeleteAddress(addr.id)}
-                        className="text-[#8A9A86] hover:text-red-600 p-1 cursor-pointer transition-colors"
-                        title="Delete address"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditAddress(addr)}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#354B35] hover:bg-[#F7F3EA] px-2 py-1 rounded-lg cursor-pointer transition-colors"
+                          title="Edit address"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAddress(addr.id)}
+                          className="text-[#8A9A86] hover:text-red-600 p-1 cursor-pointer transition-colors"
+                          title="Delete address"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
 
                     <div className="text-xs text-[#222922] font-medium leading-relaxed">

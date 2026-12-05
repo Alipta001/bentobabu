@@ -98,11 +98,14 @@ export const addressService = {
     if (data.isDefault !== undefined) payload.isDefault = data.isDefault;
 
     const response = await apiClient.patch<
-      ApiResponse<{ address: any }> | { address: any }
+      ApiResponse<{ address?: Address } | Address> | { address?: Address }
     >(API_ENDPOINTS.ADDRESSES.UPDATE(id), payload);
 
     const raw = response.data;
-    const addr = (raw && "data" in raw && raw.data?.address) ? raw.data.address : (raw as any)?.address || raw;
+    const addr =
+      raw && "data" in raw
+        ? ((raw.data as { address?: Address })?.address ?? raw.data)
+        : (raw as { address?: Address })?.address ?? raw;
     return normalizeAddress(addr);
   },
 
