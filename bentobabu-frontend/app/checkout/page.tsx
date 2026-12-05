@@ -16,6 +16,7 @@ import {
   ArrowLeft,
   Loader2,
   Plus,
+  Edit2,
   Lock,
   Truck,
   Heart,
@@ -29,11 +30,13 @@ import { clearCart, setCartItems } from "@/store/cartSlice";
 import {
   useAddresses,
   useSaveAddress,
+  useUpdateAddress,
   useServiceability,
   useDeliveryConfig,
 } from "@/hooks/useQueries";
 import { useAuth } from "@/context/AuthContext";
 import { useOrderingStatus } from "@/context/OrderingStatusContext";
+import { useToast } from "@/context/ToastContext";
 import { cartService } from "@/services/cartService";
 import { orderService } from "@/services/orderService";
 import { paymentService } from "@/services/paymentService";
@@ -100,6 +103,8 @@ export default function CheckoutPage() {
     refetch: refetchAddresses,
   } = useAddresses(authStatus === "authenticated");
   const saveAddressMutation = useSaveAddress();
+  const updateAddressMutation = useUpdateAddress();
+  const { showToast } = useToast();
 
   // Cart synchronization & hydration states
   const [isCartHydrated, setIsCartHydrated] = useState(false);
@@ -111,8 +116,9 @@ export default function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] = useState<"RAZORPAY" | "COD">("COD");
   const [isExpansionModalOpen, setIsExpansionModalOpen] = useState(false);
 
-  // New Address Drawer / Mode
+  // New / Edit Address Drawer / Mode
   const [isAddingNewAddress, setIsAddingNewAddress] = useState(false);
+  const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
   const [newAddressData, setNewAddressData] = useState({
     fullName: "",
     phone: "",
@@ -123,6 +129,7 @@ export default function CheckoutPage() {
     state: "West Bengal",
     pincode: "700120",
     addressType: "HOME" as "HOME" | "WORK" | "OTHER",
+    isDefault: false,
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -415,7 +422,50 @@ export default function CheckoutPage() {
     itemSubtotal: finalSubtotal,
   });
 
-  // Save new address handler
+  const resetAddressForm = () => {
+    setIsAddingNewAddress(false);
+    setEditingAddressId(null);
+    setErrorMessage("");
+    setNewAddressData({
+      fullName: userProfile?.name || "",
+      phone: userProfile?.phone || "",
+      houseNo: "",
+      street: "",
+      landmark: "",
+      city: "Barrackpore",
+      state: "West Bengal",
+      pincode: "700120",
+      addressType: "HOME",
+      isDefault: false,
+    });
+  };
+
+  const handleStartEditAddress = (addr: Address) => {
+    const targetId = addr.id || addr._id || "";
+    if (!targetId) return;
+    setEditingAddressId(targetId);
+    setErrorMessage("");
+    setNewAddressData({
+      fullName: addr.fullName || addr.name || "",
+      phone: addr.phone || "",
+      houseNo: addr.houseNo || "",
+      street: addr.street || "",
+      landmark: addr.landmark || "",
+      city: addr.city || "Barrackpore",
+      state: addr.state || "West Bengal",
+      pincode: addr.pincode || "700120",
+      addressType: (
+        (addr.addressType || addr.type || "HOME").toUpperCase() as
+          | "HOME"
+          | "WORK"
+          | "OTHER"
+      ),
+      isDefault: Boolean(addr.isDefault),
+    });
+    setIsAddingNewAddress(true);
+  };
+
+  // Save new or edited address handler
   const handleSaveNewAddress = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage("");
@@ -434,30 +484,57 @@ export default function CheckoutPage() {
       return;
     }
 
-    try {
-      const created = await saveAddressMutation.mutateAsync({
-        fullName: newAddressData.fullName,
-        phone: phoneClean,
-        addressLine: `${newAddressData.houseNo}, ${newAddressData.street}`,
-        houseNo: newAddressData.houseNo,
-        street: newAddressData.street,
-        landmark: newAddressData.landmark,
-        city: newAddressData.city,
-        state: newAddressData.state,
-        pincode: newAddressData.pincode.trim(),
-        addressType: newAddressData.addressType,
-        isDefault: savedAddresses.length === 0,
-      });
+    const payload = {
+      fullName: newAddressData.fullName,
+      phone: phoneClean,
+      addressLine: `${newAddressData.houseNo}, ${newAddressData.street}`,
+      houseNo: newAddressData.houseNo,
+      street: newAddressData.street,
+      landmark: newAddressData.landmark,
+      city: newAddressData.city,
+      state: newAddressData.state,
+      pincode: newAddressData.pincode.trim(),
+      addressType: newAddressData.addressType,
+      isDefault: editingAddressId
+        ? newAddressData.isDefault
+        : newAddressData.isDefault || savedAddresses.length === 0,
+    };
 
-      await refetchAddresses();
-      const newId = created.id || (created as any)._id;
-      setSelectedAddressId(newId);
-      setStoredAddressId(newId);
-      setIsAddingNewAddress(false);
+    try {
+      if (editingAddressId) {
+        await updateAddressMutation.mutateAsync({
+          id: editingAddressId,
+          data: payload,
+        });
+        await refetchAddresses();
+        showToast({
+          type: "success",
+          title: "Address updated!",
+          message: "Your delivery address changes have been saved.",
+        });
+        resetAddressForm();
+      } else {
+        const created = await saveAddressMutation.mutateAsync(payload);
+        await refetchAddresses();
+        const newId = created.id || (created as any)._id;
+        setSelectedAddressId(newId);
+        setStoredAddressId(newId);
+        showToast({
+          type: "success",
+          title: "Address saved!",
+          message: "Your new delivery address has been selected.",
+        });
+        resetAddressForm();
+      }
     } catch (err: unknown) {
-      setErrorMessage(
-        err instanceof Error ? err.message : "Failed to save delivery address."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Failed to save delivery address.";
+      setErrorMessage(msg);
+      showToast({
+        type: "error",
+        title: "Couldn't save address",
+        message: msg,
+      });
     }
   };
 
@@ -779,7 +856,10 @@ export default function CheckoutPage() {
                     {!isAddingNewAddress && (
                       <button
                         type="button"
-                        onClick={() => setIsAddingNewAddress(true)}
+                        onClick={() => {
+                          resetAddressForm();
+                          setIsAddingNewAddress(true);
+                        }}
                         className="inline-flex items-center gap-1.5 text-xs font-bold text-[#354B35] hover:text-[#B99A60] cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
@@ -797,12 +877,12 @@ export default function CheckoutPage() {
                     <div className="p-5 rounded-2xl border-2 border-[#354B35] bg-[#F7F3EA]/30 space-y-4">
                       <div className="flex justify-between items-center">
                         <span className="font-serif font-bold text-sm text-[#222922]">
-                          Enter Delivery Location
+                          {editingAddressId ? "Edit Delivery Address" : "Enter Delivery Location"}
                         </span>
                         {savedAddresses.length > 0 && (
                           <button
                             type="button"
-                            onClick={() => setIsAddingNewAddress(false)}
+                            onClick={resetAddressForm}
                             className="text-xs text-gray-500 hover:text-gray-800 underline cursor-pointer"
                           >
                             Cancel
@@ -856,7 +936,7 @@ export default function CheckoutPage() {
                         />
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                         <input
                           type="text"
                           placeholder="Landmark (Optional)"
@@ -876,6 +956,19 @@ export default function CheckoutPage() {
                           }
                           className="px-3.5 py-2.5 rounded-xl bg-white border border-[#E5DFC5] text-[#222922]"
                         />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        <input
+                          type="text"
+                          required
+                          placeholder="State"
+                          value={newAddressData.state}
+                          onChange={(e) =>
+                            setNewAddressData({ ...newAddressData, state: e.target.value })
+                          }
+                          className="px-3.5 py-2.5 rounded-xl bg-white border border-[#E5DFC5] text-[#222922]"
+                        />
                         <input
                           type="text"
                           required
@@ -892,35 +985,49 @@ export default function CheckoutPage() {
                         />
                       </div>
 
-                      <div className="flex items-center gap-4 text-xs pt-1">
-                        <span className="font-semibold text-[#626F62]">Type:</span>
-                        {(["HOME", "WORK", "OTHER"] as const).map((type) => (
-                          <label key={type} className="inline-flex items-center gap-1.5 cursor-pointer">
-                            <input
-                              type="radio"
-                              name="addressType"
-                              value={type}
-                              checked={newAddressData.addressType === type}
-                              onChange={() =>
-                                setNewAddressData({ ...newAddressData, addressType: type })
-                              }
-                              className="text-[#354B35]"
-                            />
-                            <span>{type}</span>
-                          </label>
-                        ))}
+                      <div className="flex flex-wrap items-center justify-between gap-3 text-xs pt-1">
+                        <div className="flex items-center gap-4">
+                          <span className="font-semibold text-[#626F62]">Type:</span>
+                          {(["HOME", "WORK", "OTHER"] as const).map((type) => (
+                            <label key={type} className="inline-flex items-center gap-1.5 cursor-pointer">
+                              <input
+                                type="radio"
+                                name="addressType"
+                                value={type}
+                                checked={newAddressData.addressType === type}
+                                onChange={() =>
+                                  setNewAddressData({ ...newAddressData, addressType: type })
+                                }
+                                className="text-[#354B35]"
+                              />
+                              <span>{type}</span>
+                            </label>
+                          ))}
+                        </div>
+
+                        <label className="inline-flex items-center gap-2 cursor-pointer text-[#354B35] font-medium">
+                          <input
+                            type="checkbox"
+                            checked={newAddressData.isDefault}
+                            onChange={(e) =>
+                              setNewAddressData({ ...newAddressData, isDefault: e.target.checked })
+                            }
+                            className="rounded text-[#354B35]"
+                          />
+                          <span>Set as default address</span>
+                        </label>
                       </div>
 
                       <button
                         type="button"
                         onClick={handleSaveNewAddress}
-                        disabled={saveAddressMutation.isPending}
+                        disabled={saveAddressMutation.isPending || updateAddressMutation.isPending}
                         className="w-full sm:w-auto px-6 py-2.5 rounded-full bg-[#354B35] text-white text-xs font-semibold hover:bg-[#253525] disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
                       >
-                        {saveAddressMutation.isPending && (
+                        {(saveAddressMutation.isPending || updateAddressMutation.isPending) && (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         )}
-                        <span>Save & Use Address</span>
+                        <span>{editingAddressId ? "Save Changes" : "Save & Use Address"}</span>
                       </button>
                     </div>
                   ) : (
@@ -938,13 +1045,34 @@ export default function CheckoutPage() {
                                 : "border-[#E5DFC5] bg-[#F7F3EA] hover:border-[#8A9A86]"
                             }`}
                           >
-                            <div className="flex items-center justify-between">
-                              <span className="text-xs font-bold uppercase text-[#354B35]">
-                                {addr.type}
-                              </span>
-                              {isSelected && (
-                                <CheckCircle2 className="w-4 h-4 text-[#354B35]" />
-                              )}
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-xs font-bold uppercase text-[#354B35]">
+                                  {addr.type}
+                                </span>
+                                {addr.isDefault && (
+                                  <span className="text-[10px] font-bold uppercase bg-amber-100 text-amber-900 px-1.5 py-0.5 rounded-full">
+                                    Default
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleStartEditAddress(addr);
+                                  }}
+                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#354B35] hover:bg-white/70 px-2 py-0.5 rounded-lg cursor-pointer transition-colors"
+                                  title="Edit address"
+                                >
+                                  <Edit2 className="w-3 h-3" />
+                                  <span>Edit</span>
+                                </button>
+                                {isSelected && (
+                                  <CheckCircle2 className="w-4 h-4 text-[#354B35]" />
+                                )}
+                              </div>
                             </div>
                             <div className="text-xs font-bold text-[#222922] mt-1.5">
                               {addr.name} ({addr.phone})
