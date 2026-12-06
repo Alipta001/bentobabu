@@ -5,10 +5,20 @@ import Image from "next/image";
 
 export const WELCOME_STORAGE_KEY = "bb_welcome_seen_v1";
 
-const INTRO_VIDEO_SRC = "/website-Intro-video.mp4";
+const INTRO_VIDEO_DESKTOP_SRC = "/website-Intro-video.mp4";
+const INTRO_VIDEO_MOBILE_SRC = "/website-Intro-video-mobile.mp4";
 const INTRO_FALLBACK_IMAGE_SRC = "/images/welcome-hero.webp";
 
 type OverlayMode = "idle" | "cinematic" | "reduced" | "exiting" | "done";
+
+function isMobileViewport(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    window.innerWidth < 768 ||
+    (typeof window.matchMedia === "function" &&
+      window.matchMedia("(max-width: 767px)").matches)
+  );
+}
 
 function subscribeReducedMotion(callback: () => void): () => void {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
@@ -30,15 +40,6 @@ function shouldUseStaticWelcomeExperience(): boolean {
   if (typeof window === "undefined") return true;
   if (getReducedMotionSnapshot()) return true;
 
-  // Use lightweight static fallback on mobile viewports (< 768px)
-  if (
-    window.innerWidth < 768 ||
-    (typeof window.matchMedia === "function" &&
-      window.matchMedia("(max-width: 767px)").matches)
-  ) {
-    return true;
-  }
-
   // Respect Data Saver and slow mobile connections where Network Information API is available
   const nav = window.navigator as Navigator & {
     connection?: { saveData?: boolean; effectiveType?: string };
@@ -56,6 +57,8 @@ export function SignatureWelcomeOverlay() {
   const [mode, setMode] = useState<OverlayMode>("idle");
   const [videoReady, setVideoReady] = useState(false);
   const [brandRevealed, setBrandRevealed] = useState(false);
+  const [selectedVideoSrc, setSelectedVideoSrc] = useState<string | null>(null);
+  const [shouldLoadVideo, setShouldLoadVideo] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   const reducedMotion = useSyncExternalStore(
@@ -87,6 +90,12 @@ export function SignatureWelcomeOverlay() {
 
     let cancelled = false;
     const useStaticExperience = shouldUseStaticWelcomeExperience();
+    // Lock single video source once on mount so orientation changes never trigger duplicate downloads
+    const chosenSrc = useStaticExperience
+      ? null
+      : isMobileViewport()
+        ? INTRO_VIDEO_MOBILE_SRC
+        : INTRO_VIDEO_DESKTOP_SRC;
 
     // Run as a microtask so the overlay mounts before the first paint while remaining React Strict Mode-safe
     queueMicrotask(() => {
@@ -97,6 +106,8 @@ export function SignatureWelcomeOverlay() {
         // Ignore storage write error after check
       }
       setVideoReady(false);
+      setShouldLoadVideo(false);
+      setSelectedVideoSrc(chosenSrc);
       setBrandRevealed(useStaticExperience);
       setMode(useStaticExperience ? "reduced" : "cinematic");
     });
@@ -106,9 +117,36 @@ export function SignatureWelcomeOverlay() {
     };
   }, []);
 
-  // Ensure muted inline playback starts immediately & reveal immediately if first frame is already cached
+  // Defer video network load until after the initial static hero image has painted
   useEffect(() => {
-    if (mode !== "cinematic") return;
+    if (mode !== "cinematic" || !selectedVideoSrc || shouldLoadVideo) return;
+
+    let raf1 = 0;
+    let raf2 = 0;
+    let fallbackTimer = 0;
+
+    if (typeof window.requestAnimationFrame === "function") {
+      raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => {
+          setShouldLoadVideo(true);
+        });
+      });
+    } else {
+      fallbackTimer = window.setTimeout(() => {
+        setShouldLoadVideo(true);
+      }, 0);
+    }
+
+    return () => {
+      if (raf1) window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+      if (fallbackTimer) window.clearTimeout(fallbackTimer);
+    };
+  }, [mode, selectedVideoSrc, shouldLoadVideo]);
+
+  // Ensure muted inline playback starts immediately once deferred video mounts
+  useEffect(() => {
+    if (mode !== "cinematic" || !shouldLoadVideo || !selectedVideoSrc) return;
 
     const video = videoRef.current;
     if (video) {
@@ -139,7 +177,7 @@ export function SignatureWelcomeOverlay() {
       window.clearTimeout(revealFallbackTimer);
       window.clearTimeout(maxSafetyTimer);
     };
-  }, [mode, dismiss]);
+  }, [mode, shouldLoadVideo, selectedVideoSrc, dismiss]);
 
   // Reduced-motion / fallback timer sequence
   useEffect(() => {
@@ -211,26 +249,25 @@ export function SignatureWelcomeOverlay() {
         mode === "exiting" ? "opacity-0 pointer-events-none" : "opacity-100"
       }`}
     >
-      {/* Full-Screen Cinematic Food Intro Video: stays hidden until first frame is ready */}
-      {mode === "cinematic" && (
+      {/* Full-Screen Cinematic Food Intro Video: deferred until after initial poster paint, stays hidden until first frame is ready */}
+      {mode === "cinematic" && shouldLoadVideo && selectedVideoSrc && (
         <div className="absolute inset-0 bg-[#2B432B]">
           <video
             ref={videoRef}
             className={`h-full w-full object-cover object-[50%_46%] sm:object-center select-none transition-opacity duration-300 ease-out ${
               videoReady ? "opacity-100" : "opacity-0"
             }`}
+            src={selectedVideoSrc}
             autoPlay
             muted
             playsInline
-            preload="metadata"
+            preload="auto"
             onLoadedData={handleVideoFrameReady}
             onCanPlay={handleVideoFrameReady}
             onTimeUpdate={handleVideoTimeUpdate}
             onEnded={handleVideoEnded}
             onError={handleVideoError}
-          >
-            <source src={INTRO_VIDEO_SRC} type="video/mp4" />
-          </video>
+          />
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#162416]/75 via-transparent to-[#162416]/45"
