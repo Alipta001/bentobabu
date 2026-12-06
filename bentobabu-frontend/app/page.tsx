@@ -717,10 +717,10 @@ export default async function HomePage() {
                       <div className="text-[11px] font-bold uppercase tracking-wider text-[#755C2B]">
                         Rated by our customers
                       </div>
-                      <div className="text-xs text-[#4A584A]">
+                      {/* <div className="text-xs text-[#4A584A]">
                         Based on {reviewSummary.totalReviews.toLocaleString("en-IN")} verified{" "}
                         {reviewSummary.totalReviews === 1 ? "review" : "reviews"}
-                      </div>
+                      </div> */}
                     </div>
                   </div>
                 ) : (
