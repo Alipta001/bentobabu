@@ -5,6 +5,7 @@ const { authenticate } = require('../middleware/authMiddleware');
 const { documentUploadMiddleware } = require('../utils/documentUploader');
 
 // 1. Public Review Browsing
+router.get('/summary', ReviewController.getPublicSummary);
 router.get('/product/:productId', ReviewController.getProductReviews);
 
 // 2. Authenticated Customer Review Operations

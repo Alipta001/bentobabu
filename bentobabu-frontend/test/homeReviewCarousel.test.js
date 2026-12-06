@@ -38,4 +38,19 @@ assert.ok(carouselSrc.includes("grid-cols-1 md:grid-cols-2 lg:grid-cols-3"));
 assert.ok(carouselSrc.includes("motion-reduce:transition-none"));
 assert.ok(carouselSrc.includes("ArrowLeft") && carouselSrc.includes("ArrowRight"));
 
-console.log("✅ [PASS] Home Page Review Carousel placement, data integrity, and accessibility verified.");
+// 5. Continuous autoplay, hover/touch pause, IntersectionObserver, and duplicate aria-hidden
+assert.ok(carouselSrc.includes("requestAnimationFrame"), "Carousel must use requestAnimationFrame for continuous motion");
+assert.ok(carouselSrc.includes("cancelAnimationFrame"), "Carousel must clean up animation frame on unmount");
+assert.ok(carouselSrc.includes("IntersectionObserver"), "Carousel must pause when off-screen");
+assert.ok(carouselSrc.includes("onMouseEnter") && carouselSrc.includes("onMouseLeave"), "Carousel must pause/resume on hover");
+assert.ok(carouselSrc.includes("onTouchStart") && carouselSrc.includes("onTouchEnd"), "Carousel must handle mobile touch gestures");
+assert.ok(carouselSrc.includes("touch-pan-y"), "Carousel must allow vertical page scrolling on mobile");
+assert.ok(carouselSrc.includes("prefers-reduced-motion: reduce"), "Carousel must respect prefers-reduced-motion");
+assert.ok(carouselSrc.includes("ariaHidden={isDuplicate}"), "Duplicate loop slides must be aria-hidden");
+
+// 6. Homepage overall rating integration
+assert.ok(pageSrc.includes("/reviews/summary"), "Homepage must fetch genuine store-wide review summary");
+assert.ok(pageSrc.includes("Rated by our customers"), "Homepage must render trustworthy rating label");
+assert.ok(pageSrc.includes("Verified customer ratings appear here as orders are reviewed."), "Zero-review state must render truthful message");
+
+console.log("✅ [PASS] Home Page Review Carousel placement, autoplay, rating, data integrity, and accessibility verified.");

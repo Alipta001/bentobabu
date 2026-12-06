@@ -19,6 +19,47 @@ function formatDisplayName(fullName) {
 
 class ReviewController {
   /**
+   * GET /api/v1/reviews/summary
+   * Public: Store-wide aggregate rating & count across all APPROVED reviews (no PII)
+   */
+  static async getPublicSummary(req, res, next) {
+    try {
+      const stats = await Review.aggregate([
+        {
+          $match: {
+            status: 'APPROVED',
+            rating: { $gte: 1, $lte: 5 },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            totalReviews: { $sum: 1 },
+            averageRating: { $avg: '$rating' },
+          },
+        },
+      ]);
+
+      const agg = stats[0];
+      const totalReviews = agg ? agg.totalReviews : 0;
+      const averageRating =
+        totalReviews > 0 && typeof agg?.averageRating === 'number'
+          ? Math.round(agg.averageRating * 10) / 10
+          : 0;
+
+      return res.status(200).json({
+        success: true,
+        data: {
+          averageRating,
+          totalReviews,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
    * GET /api/v1/reviews/product/:productId
    * Public: List approved reviews for a product with rating summary & distribution
    */
@@ -358,7 +399,7 @@ class ReviewController {
 
       // 6. Recalculate product ratings summary & invalidate redis caches
       const ratingSummary = await Review.calculateProductRatingSummary(productDoc._id);
-      await redisDelPattern('cache:products:*').catch(() => {});
+      await redisDelPattern('cache:products:*').catch(() => { });
 
       return res.status(201).json({
         success: true,
@@ -455,7 +496,7 @@ class ReviewController {
 
       // Recalculate rating summary & invalidate redis caches
       const ratingSummary = await Review.calculateProductRatingSummary(review.product);
-      await redisDelPattern('cache:products:*').catch(() => {});
+      await redisDelPattern('cache:products:*').catch(() => { });
 
       return res.status(200).json({
         success: true,
@@ -500,19 +541,19 @@ class ReviewController {
           status: r.status,
           product: r.product
             ? {
-                id: r.product._id.toString(),
-                name: r.product.name,
-                slug: r.product.slug,
-                image: r.product.images?.[0] || '',
-                price: r.product.price,
-              }
+              id: r.product._id.toString(),
+              name: r.product.name,
+              slug: r.product.slug,
+              image: r.product.images?.[0] || '',
+              price: r.product.price,
+            }
             : null,
           order: r.order
             ? {
-                id: r.order._id.toString(),
-                orderNumber: r.order.orderNumber,
-                orderDate: r.order.createdAt,
-              }
+              id: r.order._id.toString(),
+              orderNumber: r.order.orderNumber,
+              orderDate: r.order.createdAt,
+            }
             : null,
           createdAt: r.createdAt,
           updatedAt: r.updatedAt,

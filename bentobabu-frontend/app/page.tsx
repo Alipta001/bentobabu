@@ -10,6 +10,7 @@ import {
   Utensils,
   Award,
   MapPin,
+  Star,
 } from "lucide-react";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
@@ -66,11 +67,12 @@ async function getHomeData(): Promise<{
   bestsellers: Product[];
   featuredVideos: VideoContent[];
   reviews: HomeReviewItem[];
+  reviewSummary: { averageRating: number; totalReviews: number };
   brand: BrandConfig;
 }> {
   try {
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api/v1";
-    const [categoriesRes, bestsellersRes, videosRes, settingsRes] = await Promise.allSettled([
+    const [categoriesRes, bestsellersRes, videosRes, settingsRes, reviewSummaryRes] = await Promise.allSettled([
       fetch(`${apiUrl}/categories`, { next: { revalidate: 60 } }).then((r) =>
         r.ok ? r.json() : null
       ),
@@ -81,6 +83,9 @@ async function getHomeData(): Promise<{
         r.ok ? r.json() : null
       ),
       fetch(`${apiUrl}/settings/public`, { next: { revalidate: 60 } }).then((r) =>
+        r.ok ? r.json() : null
+      ),
+      fetch(`${apiUrl}/reviews/summary`, { next: { revalidate: 60 } }).then((r) =>
         r.ok ? r.json() : null
       ),
     ]);
@@ -184,13 +189,26 @@ async function getHomeData(): Promise<{
       reviews = isDevelopment ? TEMPORARY_PREVIEW_REVIEWS : [];
     }
 
-    return { categories, bestsellers, featuredVideos, reviews, brand };
+    let reviewSummary = { averageRating: 0, totalReviews: 0 };
+    if (reviewSummaryRes.status === "fulfilled" && reviewSummaryRes.value?.data) {
+      const avg = Number(reviewSummaryRes.value.data.averageRating);
+      const total = Number(reviewSummaryRes.value.data.totalReviews);
+      if (Number.isFinite(avg) && Number.isFinite(total) && total > 0 && avg > 0) {
+        reviewSummary = {
+          averageRating: Math.round(avg * 10) / 10,
+          totalReviews: Math.floor(total),
+        };
+      }
+    }
+
+    return { categories, bestsellers, featuredVideos, reviews, reviewSummary, brand };
   } catch {
     return {
       categories: [],
       bestsellers: [],
       featuredVideos: [],
       reviews: process.env.NODE_ENV === "development" ? TEMPORARY_PREVIEW_REVIEWS : [],
+      reviewSummary: { averageRating: 0, totalReviews: 0 },
       brand: brandConfig,
     };
   }
@@ -224,7 +242,7 @@ const faqs = [
 ];
 
 export default async function HomePage() {
-  const { categories, bestsellers, featuredVideos, reviews, brand } = await getHomeData();
+  const { categories, bestsellers, featuredVideos, reviews, reviewSummary, brand } = await getHomeData();
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F3EA]">
@@ -660,6 +678,56 @@ export default async function HomePage() {
                 <p className="text-sm text-[#4A584A] max-w-xl mx-auto">
                   Real feedback from customers enjoying fresh, preservative-free BentoBabu meals.
                 </p>
+
+                {reviewSummary.totalReviews > 0 && reviewSummary.averageRating > 0 ? (
+                  <div
+                    aria-label={`Overall customer rating ${reviewSummary.averageRating.toFixed(1)} out of 5 based on ${reviewSummary.totalReviews} verified reviews`}
+                    className="inline-flex flex-wrap items-center justify-center gap-4 mt-4 px-5 py-3 rounded-2xl bg-[#F7F3EA] border border-[#E5DFC5] shadow-xs"
+                  >
+                    <div className="flex items-baseline gap-1">
+                      <span className="font-serif text-2xl font-extrabold text-[#243324]">
+                        {reviewSummary.averageRating.toFixed(1)}
+                      </span>
+                      <span className="text-xs font-semibold text-[#5C695C]">/ 5</span>
+                    </div>
+
+                    <div className="flex items-center gap-1" aria-hidden="true">
+                      {Array.from({ length: 5 }, (_, idx) => {
+                        const fillPercent = Math.min(
+                          100,
+                          Math.max(0, Math.round((reviewSummary.averageRating - idx) * 100))
+                        );
+                        return (
+                          <span key={idx} className="relative inline-block w-4 h-4">
+                            <Star className="w-4 h-4 text-[#DFD7C2]" />
+                            {fillPercent > 0 && (
+                              <span
+                                className="absolute inset-y-0 left-0 overflow-hidden"
+                                style={{ width: `${fillPercent}%` }}
+                              >
+                                <Star className="w-4 h-4 fill-[#B99A60] text-[#B99A60]" />
+                              </span>
+                            )}
+                          </span>
+                        );
+                      })}
+                    </div>
+
+                    <div className="text-left border-l border-[#E5DFC5] pl-4">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#755C2B]">
+                        Rated by our customers
+                      </div>
+                      <div className="text-xs text-[#4A584A]">
+                        Based on {reviewSummary.totalReviews.toLocaleString("en-IN")} verified{" "}
+                        {reviewSummary.totalReviews === 1 ? "review" : "reviews"}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs text-[#5C695C] pt-1">
+                    Verified customer ratings appear here as orders are reviewed.
+                  </p>
+                )}
               </div>
 
               <ReviewCarousel reviews={reviews} />
