@@ -7,6 +7,7 @@ export const WELCOME_STORAGE_KEY = "bb_welcome_seen_v1";
 
 const INTRO_VIDEO_DESKTOP_SRC = "/website-Intro-video.mp4";
 const INTRO_VIDEO_MOBILE_SRC = "/website-Intro-video-mobile.mp4";
+const INTRO_VIDEO_POSTER_SRC = "/images/intro-video-poster.webp";
 const INTRO_FALLBACK_IMAGE_SRC = "/images/welcome-hero.webp";
 
 type OverlayMode = "idle" | "cinematic" | "reduced" | "exiting" | "done";
@@ -58,7 +59,6 @@ export function SignatureWelcomeOverlay() {
   const [videoReady, setVideoReady] = useState(false);
   const [brandRevealed, setBrandRevealed] = useState(false);
   const [selectedVideoSrc, setSelectedVideoSrc] = useState<string | null>(null);
-  const [shouldLoadVideo, setShouldLoadVideo] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   const reducedMotion = useSyncExternalStore(
@@ -106,7 +106,6 @@ export function SignatureWelcomeOverlay() {
         // Ignore storage write error after check
       }
       setVideoReady(false);
-      setShouldLoadVideo(false);
       setSelectedVideoSrc(chosenSrc);
       setBrandRevealed(useStaticExperience);
       setMode(useStaticExperience ? "reduced" : "cinematic");
@@ -117,36 +116,9 @@ export function SignatureWelcomeOverlay() {
     };
   }, []);
 
-  // Defer video network load until after the initial static hero image has painted
+  // Ensure muted inline playback starts immediately when cinematic mode is selected
   useEffect(() => {
-    if (mode !== "cinematic" || !selectedVideoSrc || shouldLoadVideo) return;
-
-    let raf1 = 0;
-    let raf2 = 0;
-    let fallbackTimer = 0;
-
-    if (typeof window.requestAnimationFrame === "function") {
-      raf1 = window.requestAnimationFrame(() => {
-        raf2 = window.requestAnimationFrame(() => {
-          setShouldLoadVideo(true);
-        });
-      });
-    } else {
-      fallbackTimer = window.setTimeout(() => {
-        setShouldLoadVideo(true);
-      }, 0);
-    }
-
-    return () => {
-      if (raf1) window.cancelAnimationFrame(raf1);
-      if (raf2) window.cancelAnimationFrame(raf2);
-      if (fallbackTimer) window.clearTimeout(fallbackTimer);
-    };
-  }, [mode, selectedVideoSrc, shouldLoadVideo]);
-
-  // Ensure muted inline playback starts immediately once deferred video mounts
-  useEffect(() => {
-    if (mode !== "cinematic" || !shouldLoadVideo || !selectedVideoSrc) return;
+    if (mode !== "cinematic" || !selectedVideoSrc) return;
 
     const video = videoRef.current;
     if (video) {
@@ -177,7 +149,7 @@ export function SignatureWelcomeOverlay() {
       window.clearTimeout(revealFallbackTimer);
       window.clearTimeout(maxSafetyTimer);
     };
-  }, [mode, shouldLoadVideo, selectedVideoSrc, dismiss]);
+  }, [mode, selectedVideoSrc, dismiss]);
 
   // Reduced-motion / fallback timer sequence
   useEffect(() => {
@@ -249,8 +221,8 @@ export function SignatureWelcomeOverlay() {
         mode === "exiting" ? "opacity-0 pointer-events-none" : "opacity-100"
       }`}
     >
-      {/* Full-Screen Cinematic Food Intro Video: deferred until after initial poster paint, stays hidden until first frame is ready */}
-      {mode === "cinematic" && shouldLoadVideo && selectedVideoSrc && (
+      {/* Full-Screen Cinematic Food Intro Video: mounts immediately in cinematic mode, stays hidden until first frame is ready */}
+      {mode === "cinematic" && selectedVideoSrc && (
         <div className="absolute inset-0 bg-[#2B432B]">
           <video
             ref={videoRef}
@@ -275,8 +247,26 @@ export function SignatureWelcomeOverlay() {
         </div>
       )}
 
-      {/* Calm Static Fallback for Mobile, Constrained Networks, Reduced Motion, or Video Preparation */}
-      {(mode === "reduced" || (mode === "cinematic" && !videoReady)) && (
+      {/* Seamless First-Frame Video Poster while cinematic video prepares (never shows welcome-hero.webp) */}
+      {mode === "cinematic" && !videoReady && (
+        <div className="absolute inset-0 bg-[#2B432B]">
+          <Image
+            src={INTRO_VIDEO_POSTER_SRC}
+            alt=""
+            fill
+            priority
+            sizes="100vw"
+            className="object-cover object-[50%_46%] sm:object-center select-none"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#162416]/75 via-transparent to-[#162416]/45"
+          />
+        </div>
+      )}
+
+      {/* Calm Static Fallback Reserved Strictly for Reduced Motion, Save-Data, Slow Networks, or Playback Failure */}
+      {mode === "reduced" && (
         <div className="absolute inset-0 bg-[#2B432B]">
           <Image
             src={INTRO_FALLBACK_IMAGE_SRC}
