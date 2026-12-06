@@ -96,14 +96,32 @@ export const isCsrfError = (err: any): boolean => {
   return /csrf/i.test(msg);
 };
 
-export const isDefinitiveAuthError = (err: any): boolean => {
+export const isPermissionDeniedError = (err: any): boolean => {
+  const status = err?.response?.status ?? err?.status;
+  if (status !== 403) return false;
+  if (isCsrfError(err)) return false;
+  const url = String(err?.config?.url || err?.response?.config?.url || "");
+  const isAuthEndpoint = url.includes("/auth/me") || url.includes("/auth/refresh");
+  return !isAuthEndpoint;
+};
+
+export const isDefinitiveAuthError = (err: any, isAuthEndpoint = false): boolean => {
   if (!err) return false;
   if (err.isDefinitiveAuthError === true) return true;
   if (err.isTransientAuthError === true) return false;
 
   const status = err?.response?.status ?? err?.status;
-  if (status === 401 || status === 403) {
+  if (status === 401) {
     return true;
+  }
+  if (status === 403) {
+    // Only treat 403 on auth session/role endpoints as definitive session failure;
+    // resource-level 403 permission denials or non-auth CSRF rejections must not log out the admin.
+    const url = String(err?.config?.url || err?.response?.config?.url || "");
+    if (isAuthEndpoint || url.includes("/auth/me") || url.includes("/auth/refresh")) {
+      return true;
+    }
+    return false;
   }
   return false;
 };
@@ -122,7 +140,9 @@ export const isTransientAuthError = (err: any): boolean => {
   const code = err?.code || "";
   if (
     name === "AbortError" ||
+    name === "CanceledError" ||
     name === "TimeoutError" ||
+    code === "ERR_CANCELED" ||
     code === "ECONNABORTED" ||
     code === "ERR_NETWORK" ||
     code === "ETIMEDOUT" ||
@@ -134,10 +154,10 @@ export const isTransientAuthError = (err: any): boolean => {
   return false;
 };
 
-const tagAuthError = (err: any, message?: string): ClassifiedAuthError => {
+const tagAuthError = (err: any, message?: string, isAuthEndpoint = false): ClassifiedAuthError => {
   const status = err?.response?.status ?? err?.status;
   const code = err?.code;
-  const isDefinitive = isDefinitiveAuthError(err);
+  const isDefinitive = isDefinitiveAuthError(err, isAuthEndpoint);
   const isTransient = !isDefinitive && isTransientAuthError(err);
 
   const wrapped = (err instanceof Error ? err : new Error(message || "Request failed")) as ClassifiedAuthError;
@@ -149,6 +169,21 @@ const tagAuthError = (err: any, message?: string): ClassifiedAuthError => {
   if (err?.response !== undefined) wrapped.response = err.response;
   wrapped.isDefinitiveAuthError = isDefinitive;
   wrapped.isTransientAuthError = isTransient;
+  return wrapped;
+};
+
+const tagTransientError = (err: any, message?: string): ClassifiedAuthError => {
+  const status = err?.response?.status ?? err?.status;
+  const code = err?.code;
+  const wrapped = (err instanceof Error ? err : new Error(message || "Temporary request failure")) as ClassifiedAuthError;
+  if (message && wrapped.message !== message) {
+    wrapped.message = message;
+  }
+  if (status !== undefined) wrapped.status = status;
+  if (code !== undefined) wrapped.code = code;
+  if (err?.response !== undefined) wrapped.response = err.response;
+  wrapped.isDefinitiveAuthError = false;
+  wrapped.isTransientAuthError = true;
   return wrapped;
 };
 
@@ -213,17 +248,23 @@ const advanceSharedMarker = (): number => {
   if (typeof window !== "undefined") {
     try {
       localStorage.setItem(MARKER_KEY, String(next));
-    } catch {}
+    } catch { }
   }
   return next;
 };
+
+let lastBroadcastRefreshMarker = 0;
 
 let broadcastChannel: BroadcastChannel | null = null;
 if (typeof window !== "undefined" && "BroadcastChannel" in window) {
   try {
     broadcastChannel = new BroadcastChannel(CHANNEL_NAME);
     broadcastChannel.onmessage = (event) => {
-      if (event.data?.type === "SESSION_EXPIRED") {
+      if (event.data?.type === "REFRESH_SUCCESS" && typeof event.data?.marker === "number") {
+        lastBroadcastRefreshMarker = Math.max(lastBroadcastRefreshMarker, event.data.marker);
+        clearCsrfToken();
+        clearTransientAuthBackoff();
+      } else if (event.data?.type === "SESSION_EXPIRED") {
         bumpAuthGeneration();
         if (typeof window !== "undefined") {
           localStorage.removeItem("bb_admin_user");
@@ -234,7 +275,7 @@ if (typeof window !== "undefined" && "BroadcastChannel" in window) {
         }
       }
     };
-  } catch {}
+  } catch { }
 }
 
 if (typeof window !== "undefined") {
@@ -255,12 +296,12 @@ const broadcastSessionExpired = () => {
   if (broadcastChannel) {
     try {
       broadcastChannel.postMessage({ type: "SESSION_EXPIRED" });
-    } catch {}
+    } catch { }
   }
   if (typeof window !== "undefined") {
     try {
       localStorage.setItem(`bb_session_expired_${CONTEXT}`, String(Date.now()));
-    } catch {}
+    } catch { }
   }
 };
 
@@ -268,7 +309,7 @@ const broadcastRefreshSuccess = (marker: number) => {
   if (broadcastChannel) {
     try {
       broadcastChannel.postMessage({ type: "REFRESH_SUCCESS", marker });
-    } catch {}
+    } catch { }
   }
 };
 
@@ -318,12 +359,13 @@ const executeCoordinatedRefresh = async (): Promise<void> => {
   }
 
   localRefreshPromise = (async () => {
-    const initialMarker = getSharedMarker();
+    const initialMarker = Math.max(getSharedMarker(), lastBroadcastRefreshMarker);
+    const hasRefreshMarkerAdvanced = () =>
+      Math.max(getSharedMarker(), lastBroadcastRefreshMarker) > initialMarker;
 
     const performActualRefresh = async (): Promise<void> => {
-      const currentMarker = getSharedMarker();
-      if (currentMarker > initialMarker) {
-        clearCsrfToken();
+      if (hasRefreshMarkerAdvanced()) {
+        clearTransientAuthBackoff();
         return;
       }
 
@@ -354,7 +396,6 @@ const executeCoordinatedRefresh = async (): Promise<void> => {
         try {
           await sendRefresh(csrfRetried ? await getCsrfToken(true) : csrfToken);
           const newMarker = advanceSharedMarker();
-          clearCsrfToken();
           clearTransientAuthBackoff();
           broadcastRefreshSuccess(newMarker);
           return;
@@ -364,15 +405,32 @@ const executeCoordinatedRefresh = async (): Promise<void> => {
             err?.response?.data?.code === "CONCURRENT_REFRESH_IN_PROGRESS"
           ) {
             const startTime = Date.now();
-            while (Date.now() - startTime < 1500) {
-              await new Promise((r) => setTimeout(r, 100));
-              if (getSharedMarker() > initialMarker) {
+            while (Date.now() - startTime < 2000) {
+              if (hasRefreshMarkerAdvanced()) {
                 break;
               }
+              await new Promise((r) => setTimeout(r, 100));
             }
-            clearCsrfToken();
-            clearTransientAuthBackoff();
-            return;
+            if (hasRefreshMarkerAdvanced()) {
+              clearTransientAuthBackoff();
+              return;
+            }
+            // Marker did not advance (e.g. concurrent refresh aborted or cross-device):
+            // do NOT retry with potentially stale cookies or trigger false logout.
+            markTransientAuthBackoff();
+            throw tagTransientError(
+              err,
+              "Concurrent session refresh did not complete; preserving session."
+            );
+          }
+
+          if (
+            err?.code === "ERR_CANCELED" ||
+            err?.name === "CanceledError" ||
+            err?.name === "AbortError"
+          ) {
+            markTransientAuthBackoff();
+            throw tagTransientError(err, "Session refresh request was aborted.");
           }
 
           // Recover once from a confirmed CSRF 403 rejection on /auth/refresh
@@ -382,11 +440,11 @@ const executeCoordinatedRefresh = async (): Promise<void> => {
             continue;
           }
 
-          if (isDefinitiveAuthError(err)) {
+          if (isDefinitiveAuthError(err, true)) {
             clearTransientAuthBackoff();
             broadcastSessionExpired();
             notifyAuthFailure();
-            throw tagAuthError(err, err?.response?.data?.message || "Admin session expired. Please sign in again.");
+            throw tagAuthError(err, err?.response?.data?.message || "Admin session expired. Please sign in again.", true);
           }
 
           // Transient refresh failure (429, 5xx, network, timeout): do NOT broadcast logout
@@ -525,10 +583,10 @@ adminApiClient.interceptors.response.use(
       (error.response?.status === 404
         ? "Resource not found on server."
         : error.response?.status === 403
-        ? "Admin permission denied."
-        : error.response?.status === 401
-        ? "Admin session expired. Please sign in again."
-        : error.message || "An unexpected network error occurred.");
+          ? "Admin permission denied."
+          : error.response?.status === 401
+            ? "Admin session expired. Please sign in again."
+            : error.message || "An unexpected network error occurred.");
 
     return Promise.reject(tagAuthError(error, errorMessage));
   }

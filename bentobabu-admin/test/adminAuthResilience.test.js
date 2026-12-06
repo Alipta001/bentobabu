@@ -647,6 +647,131 @@ async function runTests() {
       }
     });
 
+    await test("18. 409 CONCURRENT_REFRESH_IN_PROGRESS waits for cross-tab marker advance and succeeds", async () => {
+      let meCalls = 0;
+      let refreshCalls = 0;
+      handler = async () => {
+        meCalls++;
+        if (meCalls === 1) {
+          return { status: 401, message: "Access token expired" };
+        }
+        return {
+          status: 200,
+          data: { success: true, data: { user: { id: "a1", name: "Admin", email: "a@b.com", role: "ADMIN" } } },
+        };
+      };
+      refreshHandler = async () => {
+        refreshCalls++;
+        setTimeout(() => {
+          storage.setItem("bb_refresh_marker_admin", String(Date.now() + 1000));
+        }, 150);
+        return {
+          status: 409,
+          data: { success: false, code: "CONCURRENT_REFRESH_IN_PROGRESS", message: "Concurrent refresh" },
+        };
+      };
+
+      const user = await adminAuthService.getMe();
+      assert.ok(user && user.role === "ADMIN");
+      assert.strictEqual(refreshCalls, 1);
+      assert.strictEqual(meCalls, 2);
+      assert.strictEqual(authFailureCount, 0);
+      assert.strictEqual(redirectUrls.length, 0);
+    });
+
+    await test("19. 409 CONCURRENT_REFRESH_IN_PROGRESS without marker advance preserves session (no stale retry or false logout)", async () => {
+      let meCalls = 0;
+      let refreshCalls = 0;
+      handler = async () => {
+        meCalls++;
+        return { status: 401, message: "Access token expired" };
+      };
+      refreshHandler = async () => {
+        refreshCalls++;
+        return {
+          status: 409,
+          data: { success: false, code: "CONCURRENT_REFRESH_IN_PROGRESS", message: "Concurrent refresh" },
+        };
+      };
+
+      let caught = null;
+      try {
+        await adminAuthService.getMe();
+      } catch (err) {
+        caught = err;
+      }
+
+      assert.ok(caught, "Expected transient error to be thrown");
+      assert.strictEqual(caught.isTransientAuthError, true);
+      assert.strictEqual(caught.isDefinitiveAuthError, false);
+      assert.strictEqual(refreshCalls, 1);
+      assert.strictEqual(meCalls, 1, "Must not blindly retry /auth/me with stale cookie");
+      assert.strictEqual(authFailureCount, 0);
+      assert.strictEqual(redirectUrls.length, 0);
+      assert.strictEqual(broadcastMessages.length, 0);
+    });
+
+    await test("20. Aborted refresh request (ERR_CANCELED) is treated as transient and preserves session", async () => {
+      let refreshCalls = 0;
+      handler = async () => ({ status: 401, message: "Access token expired" });
+      refreshHandler = async () => {
+        refreshCalls++;
+        const err = new Error("canceled");
+        err.name = "CanceledError";
+        err.code = "ERR_CANCELED";
+        throw err;
+      };
+
+      let caught = null;
+      try {
+        await adminAuthService.getMe();
+      } catch (err) {
+        caught = err;
+      }
+
+      assert.ok(caught, "Expected transient error");
+      assert.strictEqual(caught.isTransientAuthError, true);
+      assert.strictEqual(caught.isDefinitiveAuthError, false);
+      assert.strictEqual(refreshCalls, 1);
+      assert.strictEqual(authFailureCount, 0);
+      assert.strictEqual(redirectUrls.length, 0);
+    });
+
+    await test("21. Non-auth resource 403 permission denial is NOT treated as session expiry", async () => {
+      handler = async () => ({ status: 403, message: "Access denied: Insufficient role permissions." });
+
+      let caught = null;
+      try {
+        await adminApiClient.get("/admin/users");
+      } catch (err) {
+        caught = err;
+      }
+
+      assert.ok(caught, "Expected 403 error");
+      assert.strictEqual(caught.isDefinitiveAuthError, false);
+      assert.strictEqual(axiosMod.isPermissionDeniedError(caught), true);
+      assert.strictEqual(authFailureCount, 0);
+      assert.strictEqual(redirectUrls.length, 0);
+    });
+
+    await test("22. Persistent 401 after refresh does not cause infinite retry loop", async () => {
+      let meCalls = 0;
+      let refreshCalls = 0;
+      handler = async () => {
+        meCalls++;
+        return { status: 401, message: "Still unauthorized" };
+      };
+      refreshHandler = async () => {
+        refreshCalls++;
+        return { status: 200, data: { success: true } };
+      };
+
+      const user = await adminAuthService.getMe();
+      assert.strictEqual(user, null);
+      assert.strictEqual(refreshCalls, 1);
+      assert.strictEqual(meCalls, 2);
+    });
+
     console.log(`\n================================================================`);
     console.log(`ADMIN AUTH RESILIENCE SUMMARY: ${passed} PASSED, 0 FAILED`);
     console.log(`================================================================\n`);
