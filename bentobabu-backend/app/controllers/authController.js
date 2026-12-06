@@ -4,6 +4,7 @@ const bcrypt = require('bcryptjs');
 const { User, OtpChallenge, PasswordResetChallenge, DeliveryApplication, RefreshSession } = require('../models');
 const {
   AUTH_COOKIE_NAMES,
+  resolveAuthContext,
   getCookieNamesForRole,
   generateAccessToken,
   generateRefreshToken,
@@ -840,6 +841,11 @@ class AuthController {
         res.clearCookie('refreshToken', getClearCookieOptions('/api/v1/auth/refresh'));
       }
 
+      // Clear stale admin refresh cookie variants (legacy paths & host-only fallback) for ADMIN/KITCHEN only
+      if (resolveAuthContext(user.role) === 'ADMIN') {
+        AuthController.clearStaleAdminRefreshCookies(res, activeEnv);
+      }
+
       // 8. Set HttpOnly cookies with isolated names based on role (Customer vs Admin vs Delivery)
       const cookieNames = getCookieNamesForRole(user.role);
       res.cookie(cookieNames.access, accessToken, getAccessTokenCookieOptions());
@@ -1084,6 +1090,23 @@ class AuthController {
   }
 
   /**
+   * Helper: Clears stale bb_admin_refresh_token cookie variants on legacy paths and host-only domain
+   * without touching customer or delivery-partner cookies.
+   */
+  static clearStaleAdminRefreshCookies(res, activeEnv = validateEnv()) {
+    const adminRefreshName = AUTH_COOKIE_NAMES.ADMIN.refresh;
+    for (const legacyPath of ['/api/v1/auth/refresh', '/']) {
+      res.clearCookie(adminRefreshName, getClearCookieOptions(legacyPath));
+    }
+    if (activeEnv.cookieDomain) {
+      for (const p of ['/api/v1/auth', '/api/v1/auth/refresh', '/']) {
+        const { domain: _omittedDomain, ...hostOnlyOpts } = getClearCookieOptions(p);
+        res.clearCookie(adminRefreshName, hostOnlyOpts);
+      }
+    }
+  }
+
+  /**
    * POST /api/v1/auth/refresh
    * Validates refresh JWT, detects reuse, rotates token & session, issues fresh access cookie
    */
@@ -1116,17 +1139,21 @@ class AuthController {
         });
       }
 
-      // Evaluate candidate tokens: prioritize tokens with active tracked sessions
-      let selectedCandidate = null;
-      let selectedDecoded = null;
-      let selectedUser = null;
-      let selectedSession = null;
-      let selectedHash = null;
+      // Evaluate all candidate tokens and rank matches:
+      // 1. Active, unexpired session with tokenHash === candidateHash
+      // 2. Active, unexpired session with previousTokenHash === candidateHash
+      // 3. Revoked or expired (or hash-mismatched) matching session
+      let activeCurrentMatch = null;
+      let activePreviousMatch = null;
+      let fallbackSessionMatch = null;
+      const otherActivePreviousMatches = [];
       let legacyCandidate = null;
       let legacyDecoded = null;
       let legacyUser = null;
       let lastJwtError = null;
       let inactiveUserFound = false;
+
+      const nowMs = Date.now();
 
       for (const tokenStr of candidateTokens) {
         let decoded;
@@ -1190,13 +1217,28 @@ class AuthController {
         }
 
         if (session) {
-          // Found matching session in DB!
-          selectedCandidate = tokenStr;
-          selectedDecoded = decoded;
-          selectedUser = user;
-          selectedSession = session;
-          selectedHash = tokenHashVal;
-          break; // Prioritize active session
+          const isRevoked = Boolean(session.revokedAt);
+          const isExpired = Boolean(session.expiresAt && nowMs > new Date(session.expiresAt).getTime());
+          const matchObj = {
+            tokenStr,
+            decoded,
+            user,
+            session,
+            hash: tokenHashVal,
+          };
+
+          if (!isRevoked && !isExpired && session.tokenHash === tokenHashVal) {
+            if (!activeCurrentMatch) {
+              activeCurrentMatch = matchObj;
+            }
+          } else if (!isRevoked && !isExpired && session.previousTokenHash === tokenHashVal) {
+            if (!activePreviousMatch) {
+              activePreviousMatch = matchObj;
+            }
+            otherActivePreviousMatches.push(matchObj);
+          } else if (!fallbackSessionMatch) {
+            fallbackSessionMatch = matchObj;
+          }
         } else if (!decoded.sessionId && !legacyCandidate) {
           // Valid legacy token from before session migration
           legacyCandidate = tokenStr;
@@ -1204,6 +1246,33 @@ class AuthController {
           legacyUser = user;
         }
       }
+
+      // If both a valid current-token match and a previous-token match from a DIFFERENT
+      // active session are present outside the 10s grace window, preserve replay protection
+      // by revoking that other replayed session while allowing the valid current session to proceed.
+      if (activeCurrentMatch && otherActivePreviousMatches.length > 0) {
+        const CONCURRENCY_GRACE_WINDOW_MS = 10000;
+        const currentSessionId = activeCurrentMatch.session._id?.toString?.() || String(activeCurrentMatch.session._id);
+        for (const prevMatch of otherActivePreviousMatches) {
+          const prevSessionId = prevMatch.session._id?.toString?.() || String(prevMatch.session._id);
+          if (prevSessionId !== currentSessionId) {
+            const isWithinGraceWindow =
+              prevMatch.session.rotatedAt &&
+              (nowMs - new Date(prevMatch.session.rotatedAt).getTime() <= CONCURRENCY_GRACE_WINDOW_MS);
+            if (!isWithinGraceWindow && !prevMatch.session.revokedAt) {
+              prevMatch.session.revokedAt = new Date();
+              await prevMatch.session.save();
+            }
+          }
+        }
+      }
+
+      const chosenMatch = activeCurrentMatch || activePreviousMatch || fallbackSessionMatch;
+      let selectedCandidate = chosenMatch ? chosenMatch.tokenStr : null;
+      let selectedDecoded = chosenMatch ? chosenMatch.decoded : null;
+      let selectedUser = chosenMatch ? chosenMatch.user : null;
+      let selectedSession = chosenMatch ? chosenMatch.session : null;
+      let selectedHash = chosenMatch ? chosenMatch.hash : null;
 
       // If no session-backed token matched, but a valid legacy token exists, use legacy candidate
       if (!selectedCandidate && legacyCandidate) {
@@ -1341,6 +1410,9 @@ class AuthController {
         // Clear any old duplicate cookie at /api/v1/auth/refresh to resolve path collision
         res.clearCookie(activeEnv.refreshTokenCookieName, getClearCookieOptions('/api/v1/auth/refresh'));
         res.clearCookie('refreshToken', getClearCookieOptions('/api/v1/auth/refresh'));
+        if (resolveAuthContext(selectedUser.role) === 'ADMIN') {
+          AuthController.clearStaleAdminRefreshCookies(res, activeEnv);
+        }
 
         // Set rotated cookies with isolated role namespace
         const cookieNames = getCookieNamesForRole(selectedUser.role);
@@ -1382,6 +1454,9 @@ class AuthController {
         // Clear legacy path cookie and set new session-tracked cookie
         res.clearCookie(activeEnv.refreshTokenCookieName, getClearCookieOptions('/api/v1/auth/refresh'));
         res.clearCookie('refreshToken', getClearCookieOptions('/api/v1/auth/refresh'));
+        if (resolveAuthContext(selectedUser.role) === 'ADMIN') {
+          AuthController.clearStaleAdminRefreshCookies(res, activeEnv);
+        }
 
         // Set rotated cookies with isolated role namespace
         const cookieNames = getCookieNamesForRole(selectedUser.role);
