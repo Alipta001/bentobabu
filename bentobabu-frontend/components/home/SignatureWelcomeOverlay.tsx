@@ -41,13 +41,13 @@ function shouldUseStaticWelcomeExperience(): boolean {
   if (typeof window === "undefined") return true;
   if (getReducedMotionSnapshot()) return true;
 
-  // Respect Data Saver and slow mobile connections where Network Information API is available
+  // Respect Data Saver and very slow 2G connections; allow 3G/4G/Wi-Fi to play the optimized intro video
   const nav = window.navigator as Navigator & {
     connection?: { saveData?: boolean; effectiveType?: string };
   };
   const conn = nav.connection;
   if (conn?.saveData === true) return true;
-  if (conn?.effectiveType && ["slow-2g", "2g", "3g"].includes(conn.effectiveType)) {
+  if (conn?.effectiveType && ["slow-2g", "2g"].includes(conn.effectiveType)) {
     return true;
   }
 
@@ -121,19 +121,43 @@ export function SignatureWelcomeOverlay() {
     if (mode !== "cinematic" || !selectedVideoSrc) return;
 
     const video = videoRef.current;
-    if (video) {
+    let cancelled = false;
+    let retriedOnCanPlay = false;
+
+    const fallbackToReduced = () => {
+      if (cancelled) return;
+      setBrandRevealed(true);
+      setMode("reduced");
+    };
+
+    const attemptPlay = () => {
+      if (!video || cancelled) return;
+      video.defaultMuted = true;
       video.muted = true;
+      video.playsInline = true;
+
       if (video.readyState >= 2) {
-        queueMicrotask(() => setVideoReady(true));
-      }
-      const playPromise = video.play();
-      if (playPromise && typeof playPromise.catch === "function") {
-        playPromise.catch(() => {
-          setBrandRevealed(true);
-          setMode("reduced");
+        queueMicrotask(() => {
+          if (!cancelled) setVideoReady(true);
         });
       }
-    }
+
+      const playPromise = video.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch((err: unknown) => {
+          if (cancelled) return;
+          const errName = err instanceof Error ? err.name : "";
+          if (errName === "AbortError" && !retriedOnCanPlay) {
+            retriedOnCanPlay = true;
+            video.addEventListener("canplay", attemptPlay, { once: true });
+            return;
+          }
+          fallbackToReduced();
+        });
+      }
+    };
+
+    attemptPlay();
 
     // Fallback reveal timer if timeupdate fires late
     const revealFallbackTimer = window.setTimeout(() => {
@@ -146,6 +170,10 @@ export function SignatureWelcomeOverlay() {
     }, 8500);
 
     return () => {
+      cancelled = true;
+      if (video) {
+        video.removeEventListener("canplay", attemptPlay);
+      }
       window.clearTimeout(revealFallbackTimer);
       window.clearTimeout(maxSafetyTimer);
     };
