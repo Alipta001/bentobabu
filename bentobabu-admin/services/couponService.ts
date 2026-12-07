@@ -7,7 +7,7 @@ export interface BackendCoupon {
   id?: string;
   code: string;
   description?: string;
-  discountType: "PERCENTAGE" | "FLAT";
+  discountType: "PERCENTAGE" | "FIXED";
   discountValue: number;
   minimumOrderAmount?: number;
   maximumDiscount?: number;
@@ -19,19 +19,22 @@ export interface BackendCoupon {
   createdAt?: string;
 }
 
-const mapCoupon = (c: BackendCoupon): Coupon => ({
-  id: c._id || c.id || "",
-  code: c.code,
-  discountType: c.discountType?.toLowerCase() === "flat" ? "flat" : "percentage",
-  discountValue: c.discountValue,
-  minOrderValue: c.minimumOrderAmount || 0,
-  maxDiscount: c.maximumDiscount,
-  usageCount: c.totalUses || 0,
-  usageLimit: c.usageLimit,
-  isActive: c.isActive ?? true,
-  description: c.description || "",
-  expiresAt: c.expiryDate || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-});
+const mapCoupon = (c: BackendCoupon): Coupon => {
+  const normalizedType = c.discountType?.toUpperCase();
+  return {
+    id: c._id || c.id || "",
+    code: c.code,
+    discountType: normalizedType === "FIXED" || normalizedType === "FLAT" ? "flat" : "percentage",
+    discountValue: c.discountValue,
+    minOrderValue: c.minimumOrderAmount || 0,
+    maxDiscount: c.maximumDiscount,
+    usageCount: c.totalUses || 0,
+    usageLimit: c.usageLimit,
+    isActive: c.isActive ?? true,
+    description: c.description || "",
+    expiresAt: c.expiryDate || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+  };
+};
 
 export const couponService = {
   async getAll(): Promise<Coupon[]> {
@@ -65,7 +68,7 @@ export const couponService = {
       data: BackendCoupon;
     }>(ADMIN_API_ENDPOINTS.COUPONS.CREATE, {
       code: data.code.toUpperCase().trim(),
-      discountType: data.discountType === "flat" ? "FLAT" : "PERCENTAGE",
+      discountType: data.discountType === "flat" ? "FIXED" : "PERCENTAGE",
       discountValue: Number(data.discountValue),
       minimumOrderAmount: Number(data.minOrderValue || 0),
       maximumDiscount: data.maxDiscount ? Number(data.maxDiscount) : undefined,
@@ -82,7 +85,7 @@ export const couponService = {
   async update(id: string, data: Partial<Coupon>): Promise<Coupon> {
     const payload: Record<string, unknown> = {};
     if (data.code) payload.code = data.code.toUpperCase().trim();
-    if (data.discountType) payload.discountType = data.discountType === "flat" ? "FLAT" : "PERCENTAGE";
+    if (data.discountType) payload.discountType = data.discountType === "flat" ? "FIXED" : "PERCENTAGE";
     if (data.discountValue !== undefined) payload.discountValue = Number(data.discountValue);
     if (data.minOrderValue !== undefined) payload.minimumOrderAmount = Number(data.minOrderValue);
     if (data.maxDiscount !== undefined) payload.maximumDiscount = Number(data.maxDiscount);
