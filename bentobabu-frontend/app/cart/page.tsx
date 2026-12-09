@@ -16,7 +16,7 @@ import {
   AlertCircle,
   Truck,
   ShieldCheck,
-  ChefHat,
+  MessageSquare,
   X,
 } from "lucide-react";
 import { Header } from "@/components/layout/Header";
@@ -140,8 +140,8 @@ function CartItemInstructions({
           }}
           className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#354B35] hover:text-[#253525] transition-colors cursor-pointer"
         >
-          <ChefHat className="w-3.5 h-3.5 text-[#B99A60]" />
-          <span>Special instructions for chef (optional)</span>
+          <MessageSquare className="w-3.5 h-3.5 text-[#B99A60]" />
+          <span>Add note</span>
         </button>
       </div>
     );
@@ -151,10 +151,10 @@ function CartItemInstructions({
     return (
       <div className="pt-2.5 flex items-start justify-between gap-2 bg-[#F7F3EA]/80 border border-[#E5DFC5] rounded-xl px-3 py-2 text-xs">
         <div className="flex items-start gap-2 min-w-0">
-          <ChefHat className="w-3.5 h-3.5 text-[#755C2B] shrink-0 mt-0.5" />
+          <MessageSquare className="w-3.5 h-3.5 text-[#755C2B] shrink-0 mt-0.5" />
           <div className="min-w-0">
             <span className="font-semibold text-[#755C2B] text-[11px] block">
-              Chef instruction
+              Note for kitchen
             </span>
             <p className="text-[#222922] break-words whitespace-pre-wrap">{savedInstructions}</p>
           </div>
@@ -170,12 +170,12 @@ function CartItemInstructions({
             }}
             className="text-[11px] font-semibold text-[#354B35] hover:underline cursor-pointer"
           >
-            Edit
+            Edit note
           </button>
           <button
             type="button"
             onClick={() => void handleClear()}
-            aria-label="Clear special instructions"
+            aria-label="Clear item note"
             className="text-[#8A9A86] hover:text-[#C86D51] cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
@@ -189,8 +189,8 @@ function CartItemInstructions({
     <div className="pt-2.5 space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#354B35]">
-          <ChefHat className="w-3.5 h-3.5 text-[#B99A60]" />
-          <span>Special instructions for chef (optional)</span>
+          <MessageSquare className="w-3.5 h-3.5 text-[#B99A60]" />
+          <span>Add a note for this item</span>
         </label>
         <span className="text-[10px] font-medium text-[#6B776A]">
           {draft.length}/{MAX_CHEF_INSTRUCTIONS}
@@ -203,20 +203,20 @@ function CartItemInstructions({
         value={draft}
         onChange={(e) => handleChange(e.target.value)}
         onBlur={handleBlur}
-        placeholder="e.g. Add a little sugar, make it less sweet, keep nuts separate"
+        placeholder="e.g. Less sugar, no salt, dressing on the side..."
         className="w-full px-3 py-2 rounded-xl bg-[#F7F3EA] border border-[#E5DFC5] text-xs text-[#222922] placeholder:text-[#8A9A86] focus:outline-none focus:border-[#354B35] resize-none"
       />
 
       <div className="flex items-center justify-between gap-2 text-[11px]">
         <div className="min-h-[16px]">
-          {saveState === "saving" && (
+          {saveState === "saving" ? (
             <span className="text-[#6B776A]">Saving...</span>
-          )}
-          {saveState === "saved" && (
-            <span className="text-emerald-700 font-medium">Saved for chef</span>
-          )}
-          {saveState === "error" && (
+          ) : saveState === "saved" ? (
+            <span className="text-emerald-700 font-medium">Saved for kitchen</span>
+          ) : saveState === "error" ? (
             <span className="text-rose-700 font-medium">{errorMsg}</span>
+          ) : (
+            <span className="text-[#6B776A]">Your note will be shared with our kitchen.</span>
           )}
         </div>
 
