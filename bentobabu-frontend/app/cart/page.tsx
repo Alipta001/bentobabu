@@ -141,7 +141,7 @@ function CartItemInstructions({
           className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#354B35] hover:text-[#253525] transition-colors cursor-pointer"
         >
           <MessageSquare className="w-3.5 h-3.5 text-[#B99A60]" />
-          <span>Add note</span>
+          <span>Add note for this item if you want customization(optional)</span>
         </button>
       </div>
     );

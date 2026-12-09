@@ -355,7 +355,7 @@ test("Cart page renders clear customer note wording and 200-character limit", ()
     "utf8"
   );
   assert.ok(cartPageSrc.includes("Add a note for this item"));
-  assert.ok(cartPageSrc.includes("Add note"));
+  assert.ok(cartPageSrc.includes("Add note for this item if you want customization(optional)"));
   assert.ok(cartPageSrc.includes("Edit note"));
   assert.ok(cartPageSrc.includes("e.g. Less sugar, no salt, dressing on the side..."));
   assert.ok(cartPageSrc.includes("Your note will be shared with our kitchen."));
