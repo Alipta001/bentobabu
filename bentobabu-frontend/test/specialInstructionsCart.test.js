@@ -348,3 +348,16 @@ test("useCartSync.setItemInstructions updates Redux/localStorage, syncs backend,
   const persistedAfterErr = JSON.parse(storageMap.get(slice.CART_STORAGE_KEY));
   assert.equal(persistedAfterErr.items[0].specialInstructions, "Trigger error");
 });
+
+test("Cart page renders clear customer note wording and 200-character limit", () => {
+  const cartPageSrc = fs.readFileSync(
+    path.resolve(__dirname, "..", "app", "cart", "page.tsx"),
+    "utf8"
+  );
+  assert.ok(cartPageSrc.includes("Add a note for this item"));
+  assert.ok(cartPageSrc.includes("Add note"));
+  assert.ok(cartPageSrc.includes("Edit note"));
+  assert.ok(cartPageSrc.includes("e.g. Less sugar, no salt, dressing on the side..."));
+  assert.ok(cartPageSrc.includes("Your note will be shared with our kitchen."));
+  assert.ok(cartPageSrc.includes("MAX_CHEF_INSTRUCTIONS = 200"));
+});
