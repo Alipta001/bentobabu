@@ -100,6 +100,7 @@ function sanitizeStyle(styleValue) {
 function stripHtmlTags(str) {
   if (!str || typeof str !== 'string') return '';
   return str
+    .replace(/\r\n?/g, '\n')
     .replace(/<[^>]*>/g, ' ')
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
@@ -107,7 +108,8 @@ function stripHtmlTags(str) {
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
-    .replace(/\s+/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/[ \t]*\n[ \t]*/g, '\n')
     .trim();
 }
 

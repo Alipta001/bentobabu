@@ -90,9 +90,17 @@ export const cartSlice = createSlice({
         variantId?: string | null;
         variantName?: string | null;
         unitPrice?: number;
+        specialInstructions?: string;
       }>
     ) => {
-      const { product, quantity = 1, variantId = null, variantName = null, unitPrice } = action.payload;
+      const {
+        product,
+        quantity = 1,
+        variantId = null,
+        variantName = null,
+        unitPrice,
+        specialInstructions,
+      } = action.payload;
       const targetVariantId = variantId ? String(variantId) : null;
       const existing = state.items.find(
         (item) =>
@@ -101,11 +109,16 @@ export const cartSlice = createSlice({
       );
 
       const effectiveUnitPrice = unitPrice !== undefined ? unitPrice : product.price;
+      const normalizedInstructions =
+        typeof specialInstructions === "string" ? specialInstructions.trim() : undefined;
 
       if (existing) {
         existing.quantity += quantity;
         if (unitPrice !== undefined) existing.unitPrice = unitPrice;
         if (variantName) existing.variantName = variantName;
+        if (normalizedInstructions !== undefined) {
+          existing.specialInstructions = normalizedInstructions;
+        }
       } else {
         state.items.push({
           product,
@@ -113,6 +126,9 @@ export const cartSlice = createSlice({
           variantId: targetVariantId,
           variantName,
           unitPrice: effectiveUnitPrice,
+          ...(normalizedInstructions !== undefined
+            ? { specialInstructions: normalizedInstructions }
+            : {}),
         });
       }
       saveState(state);
@@ -185,6 +201,29 @@ export const cartSlice = createSlice({
       }
       saveState(state);
     },
+    updateItemInstructions: (
+      state,
+      action: PayloadAction<{
+        productId: string;
+        specialInstructions: string;
+        variantId?: string | null;
+      }>
+    ) => {
+      const { productId, specialInstructions, variantId } = action.payload;
+      const targetVariantId = variantId !== undefined ? (variantId ? String(variantId) : null) : undefined;
+      const item = state.items.find(
+        (it) =>
+          it.product.id === productId &&
+          (targetVariantId !== undefined
+            ? (it.variantId ? String(it.variantId) : null) === targetVariantId
+            : true)
+      );
+      if (item) {
+        item.specialInstructions =
+          typeof specialInstructions === "string" ? specialInstructions.trim() : "";
+      }
+      saveState(state);
+    },
     removeFromCart: (
       state,
       action: PayloadAction<string | { productId: string; variantId?: string | null }>
@@ -233,6 +272,7 @@ export const {
   addToCart,
   addManyToCart,
   updateQuantity,
+  updateItemInstructions,
   removeFromCart,
   applyCoupon,
   setDeliveryPreferences,

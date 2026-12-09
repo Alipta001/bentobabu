@@ -20,6 +20,12 @@ const cartItemSchema = new mongoose.Schema(
         message: 'Quantity must be an integer',
       },
     },
+    specialInstructions: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: [200, 'Special instructions cannot exceed 200 characters'],
+    },
   },
   { _id: true }
 );

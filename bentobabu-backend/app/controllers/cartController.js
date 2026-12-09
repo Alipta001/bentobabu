@@ -2,6 +2,29 @@ const mongoose = require('mongoose');
 const { Cart, Product, DailyMenu, SystemSetting } = require('../models');
 const { getKolkataDateString } = require('../utils/businessDate');
 const DailyInventoryService = require('../services/dailyInventoryService');
+const { stripHtmlTags } = require('../utils/sanitizer');
+
+const MAX_SPECIAL_INSTRUCTIONS_LENGTH = 200;
+
+function parseSpecialInstructions(rawValue) {
+  if (rawValue === undefined) {
+    return { provided: false, value: '' };
+  }
+  if (typeof rawValue !== 'string') {
+    return {
+      provided: true,
+      error: 'Special instructions must be a string',
+    };
+  }
+  const stripped = stripHtmlTags(rawValue).trim();
+  if (stripped.length > MAX_SPECIAL_INSTRUCTIONS_LENGTH) {
+    return {
+      provided: true,
+      error: `Special instructions cannot exceed ${MAX_SPECIAL_INSTRUCTIONS_LENGTH} characters`,
+    };
+  }
+  return { provided: true, value: stripped };
+}
 
 class CartController {
   /**
@@ -151,6 +174,7 @@ class CartController {
         variantId: variantIdStr,
         variantName: variantName || null,
         quantity: item.quantity,
+        specialInstructions: typeof item.specialInstructions === 'string' ? item.specialInstructions : '',
         unitPrice,
         subtotal: subtotalPaise / 100,
         isOrderable,
@@ -225,6 +249,14 @@ class CartController {
 
       if (Array.isArray(items) && items.length > 0) {
         for (const item of items) {
+          const parsedInstructions = parseSpecialInstructions(item?.specialInstructions);
+          if (parsedInstructions.error) {
+            return res.status(400).json({
+              success: false,
+              message: parsedInstructions.error,
+            });
+          }
+
           const productId = item.productId || item.product?.id || item.product?._id;
           const rawVariantId = item.variantId || item.variant?.id || item.variant?._id || item.variant || null;
           const qty = parseInt(item.quantity, 10);
@@ -262,11 +294,15 @@ class CartController {
           if (existingIndex > -1) {
             const newTotal = Math.min(product.stockQuantity, Math.max(cart.items[existingIndex].quantity, qty));
             cart.items[existingIndex].quantity = newTotal;
+            if (parsedInstructions.provided) {
+              cart.items[existingIndex].specialInstructions = parsedInstructions.value;
+            }
           } else {
             cart.items.push({
               product: product._id,
               variantId: resolvedVariantId,
               quantity: Math.min(product.stockQuantity, qty),
+              specialInstructions: parsedInstructions.provided ? parsedInstructions.value : '',
             });
           }
         }
@@ -291,7 +327,15 @@ class CartController {
    */
   static async addItem(req, res, next) {
     try {
-      const { productId, quantity, variantId } = req.body;
+      const { productId, quantity, variantId, specialInstructions } = req.body;
+
+      const parsedInstructions = parseSpecialInstructions(specialInstructions);
+      if (parsedInstructions.error) {
+        return res.status(400).json({
+          success: false,
+          message: parsedInstructions.error,
+        });
+      }
 
       if (!productId || !mongoose.Types.ObjectId.isValid(productId)) {
         return res.status(400).json({
@@ -402,11 +446,15 @@ class CartController {
           });
         }
         cart.items[existingIndex].quantity = newTotalQuantity;
+        if (parsedInstructions.provided) {
+          cart.items[existingIndex].specialInstructions = parsedInstructions.value;
+        }
       } else {
         cart.items.push({
           product: product._id,
           variantId: resolvedVariantId,
           quantity: qty,
+          specialInstructions: parsedInstructions.provided ? parsedInstructions.value : '',
         });
       }
 
@@ -585,9 +633,17 @@ class CartController {
   static async updateItemQuantity(req, res, next) {
     try {
       const { productId } = req.params;
-      const { quantity, variantId } = req.body;
+      const { quantity, variantId, specialInstructions } = req.body;
       const queryVariantId = req.query.variantId;
       const targetVariant = variantId !== undefined ? variantId : queryVariantId;
+
+      const parsedInstructions = parseSpecialInstructions(specialInstructions);
+      if (parsedInstructions.error) {
+        return res.status(400).json({
+          success: false,
+          message: parsedInstructions.error,
+        });
+      }
 
       if (!productId || !mongoose.Types.ObjectId.isValid(productId)) {
         return res.status(400).json({
@@ -596,12 +652,16 @@ class CartController {
         });
       }
 
-      const qty = parseInt(quantity, 10);
-      if (!Number.isInteger(qty) || qty < 1) {
-        return res.status(400).json({
-          success: false,
-          message: 'Quantity must be a positive integer (minimum 1)',
-        });
+      const isInstructionsOnlyUpdate = quantity === undefined && parsedInstructions.provided;
+      let qty = null;
+      if (!isInstructionsOnlyUpdate) {
+        qty = parseInt(quantity, 10);
+        if (!Number.isInteger(qty) || qty < 1) {
+          return res.status(400).json({
+            success: false,
+            message: 'Quantity must be a positive integer (minimum 1)',
+          });
+        }
       }
 
       const product = await Product.findById(productId);
@@ -631,7 +691,7 @@ class CartController {
       const dailyInv = await DailyInventoryService.getOrCreateDailyInventory(productId, todayStr);
       const effectiveStock = dailyInv ? dailyInv.remainingStock : product.stockQuantity;
 
-      if (qty > effectiveStock) {
+      if (!isInstructionsOnlyUpdate && qty > effectiveStock) {
         return res.status(400).json({
           success: false,
           code: 'ITEM_CAPACITY_EXCEEDED',
@@ -666,7 +726,12 @@ class CartController {
         });
       }
 
-      cart.items[itemIndex].quantity = qty;
+      if (!isInstructionsOnlyUpdate) {
+        cart.items[itemIndex].quantity = qty;
+      }
+      if (parsedInstructions.provided) {
+        cart.items[itemIndex].specialInstructions = parsedInstructions.value;
+      }
       await cart.save();
       const data = await CartController.calculateCart(cart);
 

@@ -766,6 +766,12 @@ export default function OrderTrackingPage() {
                           <div className="text-[11px] text-[#6B776A]">
                             ₹{item.price} each
                           </div>
+                          {item.specialInstructions && (
+                            <div className="mt-1.5 inline-flex items-start gap-1.5 px-2.5 py-1 rounded-lg bg-[#F7F3EA] border border-[#E5DFC5] text-[11px] text-[#354B35]">
+                              <span className="font-semibold shrink-0">Chef Note:</span>
+                              <span className="break-words whitespace-pre-wrap">{item.specialInstructions}</span>
+                            </div>
+                          )}
                         </div>
                       </div>
                       <div className="flex items-center justify-between sm:justify-end gap-3 pl-15 sm:pl-0">

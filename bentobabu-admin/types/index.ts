@@ -100,6 +100,7 @@ export interface OrderItem {
   price: number;
   quantity: number;
   dietary?: DietaryType;
+  specialInstructions?: string;
 }
 
 export type ReceiptStatus = "PENDING" | "GENERATING" | "STORED" | "FAILED";

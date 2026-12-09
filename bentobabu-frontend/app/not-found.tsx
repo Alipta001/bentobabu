@@ -31,7 +31,7 @@ export default function NotFound() {
               className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full bg-[#354B35] text-[#F7F3EA] text-xs font-bold shadow-md hover:bg-[#253525] transition-all"
             >
               <ArrowLeft className="w-4 h-4 text-[#B99A60]" />
-              <span>Return to Homepage</span>
+              <span>Return to Homepage and Home</span>
             </Link>
           </div>
         </div>
