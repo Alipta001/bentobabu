@@ -563,9 +563,16 @@ function OrdersContent() {
                                   {order.items[0]?.productName || "Bento Item"}
                                   {order.items[0]?.variantName ? ` (${order.items[0].variantName})` : ""}
                                 </div>
-                                <div className="text-[10px] text-[#B99A60] font-semibold">
-                                  {(order.items || []).reduce((s, it) => s + (it.quantity || 0), 0)} total items
-                                  {order.items.length > 1 ? ` (${order.items.length} lines)` : ""}
+                                <div className="text-[10px] text-[#B99A60] font-semibold flex flex-wrap items-center gap-1.5">
+                                  <span>
+                                    {(order.items || []).reduce((s, it) => s + (it.quantity || 0), 0)} total items
+                                    {order.items.length > 1 ? ` (${order.items.length} lines)` : ""}
+                                  </span>
+                                  {(order.items || []).some((it) => Boolean(it.specialInstructions?.trim())) && (
+                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-bold uppercase tracking-wider">
+                                      Chef Note
+                                    </span>
+                                  )}
                                 </div>
                               </div>
                             </div>
@@ -703,9 +710,16 @@ function OrdersContent() {
                             {order.items[0]?.productName || "Bento Item"}
                             {order.items[0]?.variantName ? ` (${order.items[0].variantName})` : ""}
                           </div>
-                          <div className="text-[10px] text-[#B99A60] font-semibold">
-                            {(order.items || []).reduce((s, it) => s + (it.quantity || 0), 0)} total items
-                            {order.items.length > 1 ? ` (${order.items.length} lines)` : ""}
+                          <div className="text-[10px] text-[#B99A60] font-semibold flex flex-wrap items-center gap-1.5">
+                            <span>
+                              {(order.items || []).reduce((s, it) => s + (it.quantity || 0), 0)} total items
+                              {order.items.length > 1 ? ` (${order.items.length} lines)` : ""}
+                            </span>
+                            {(order.items || []).some((it) => Boolean(it.specialInstructions?.trim())) && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-bold uppercase tracking-wider">
+                                Chef Note
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1341,6 +1355,16 @@ function OrdersContent() {
                           <div className="text-[11px] text-[#667266]">
                             ₹{item.price} each
                           </div>
+                          {item.specialInstructions?.trim() && (
+                            <div className="mt-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-950">
+                              <span className="font-bold uppercase tracking-wider text-[10px] text-amber-800 block">
+                                Chef Instruction
+                              </span>
+                              <span className="break-words whitespace-pre-wrap">
+                                &ldquo;{item.specialInstructions.trim()}&rdquo;
+                              </span>
+                            </div>
+                          )}
                         </div>
                       </div>
                       <span className="font-bold text-[#354B35] shrink-0">

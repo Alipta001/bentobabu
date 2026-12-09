@@ -106,6 +106,7 @@ export interface CartItem {
   variantId?: string | null;
   variantName?: string | null;
   unitPrice?: number;
+  specialInstructions?: string;
 }
 
 export interface CartState {
@@ -211,6 +212,7 @@ export interface OrderItem {
   quantity: number;
   subtotal?: number;
   dietary?: DietaryType;
+  specialInstructions?: string;
 }
 
 export interface Order {

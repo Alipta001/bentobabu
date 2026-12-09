@@ -7,6 +7,7 @@ import {
   addToCart as localAddToCart,
   addManyToCart as localAddManyToCart,
   updateQuantity as localUpdateQuantity,
+  updateItemInstructions as localUpdateItemInstructions,
   removeFromCart as localRemoveFromCart,
   clearCart as localClearCart,
 } from "@/store/cartSlice";
@@ -143,6 +144,8 @@ export function CartSyncOwner() {
   return null;
 }
 
+const instructionsGenerationMap = new Map<string, number>();
+
 export function useCartSync() {
   const dispatch = useAppDispatch();
   const { data: user } = useUserProfile();
@@ -240,6 +243,36 @@ export function useCartSync() {
     [dispatch, user]
   );
 
+  const setItemInstructions = useCallback(
+    async (productId: string, specialInstructions: string, variantId?: string | null) => {
+      const normalized = typeof specialInstructions === "string" ? specialInstructions.trim() : "";
+      const itemKey = `${productId}:${variantId ? String(variantId) : "default"}`;
+      const reqGen = (instructionsGenerationMap.get(itemKey) || 0) + 1;
+      instructionsGenerationMap.set(itemKey, reqGen);
+
+      // Optimistic update
+      dispatch(
+        localUpdateItemInstructions({
+          productId,
+          specialInstructions: normalized,
+          variantId,
+        })
+      );
+
+      if (user) {
+        try {
+          await cartService.updateInstructions(productId, normalized, variantId);
+        } catch (err) {
+          if (instructionsGenerationMap.get(itemKey) === reqGen) {
+            console.error("Failed to sync special instructions to server cart:", err);
+            throw err;
+          }
+        }
+      }
+    },
+    [dispatch, user]
+  );
+
   const clear = useCallback(async () => {
     dispatch(localClearCart());
     if (user) {
@@ -258,6 +291,7 @@ export function useCartSync() {
     addItem,
     addComboItems,
     setQuantity,
+    setItemInstructions,
     removeItem,
     clear,
   };

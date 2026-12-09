@@ -986,6 +986,8 @@ class OrderController {
             quantity: item.quantity,
             unitPrice,
             subtotal: subtotalPaise / 100,
+            specialInstructions:
+              typeof item.specialInstructions === 'string' ? item.specialInstructions.trim() : '',
           });
         }
 

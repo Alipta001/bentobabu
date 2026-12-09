@@ -22,6 +22,7 @@ export interface BackendOrder {
     price: number;
     quantity: number;
     subtotal: number;
+    specialInstructions?: string;
   }>;
   subtotal: number;
   grandTotal: number;
@@ -127,6 +128,8 @@ export const mapBackendOrder = (o: BackendOrder): Order & { _backendId: string; 
         productImage: rawImg || "/images/placeholder.png",
         price: it.unitPrice || it.price || 0,
         quantity: it.quantity || 1,
+        specialInstructions:
+          typeof it.specialInstructions === "string" ? it.specialInstructions : "",
       };
     }),
     subtotal: o.subtotal || 0,

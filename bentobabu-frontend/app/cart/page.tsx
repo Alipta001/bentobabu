@@ -16,6 +16,8 @@ import {
   AlertCircle,
   Truck,
   ShieldCheck,
+  ChefHat,
+  X,
 } from "lucide-react";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
@@ -38,11 +40,220 @@ import {
 } from "@/lib/analytics";
 import { useAnalyticsConsent } from "@/components/analytics/useAnalyticsConsent";
 
+const MAX_CHEF_INSTRUCTIONS = 200;
+
+function CartItemInstructions({
+  productId,
+  variantId,
+  savedInstructions = "",
+  onSave,
+}: {
+  productId: string;
+  variantId?: string | null;
+  savedInstructions?: string;
+  onSave: (productId: string, instructions: string, variantId?: string | null) => Promise<void>;
+}) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [draft, setDraft] = useState(savedInstructions);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [errorMsg, setErrorMsg] = useState("");
+  const debounceRef = useRef<number | null>(null);
+  const lastSavedRef = useRef(savedInstructions);
+
+  useEffect(() => {
+    lastSavedRef.current = savedInstructions;
+    if (!isEditing) {
+      setDraft(savedInstructions);
+    }
+  }, [savedInstructions, isEditing]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current !== null) {
+        window.clearTimeout(debounceRef.current);
+      }
+    };
+  }, []);
+
+  const commitSave = async (nextValue: string) => {
+    const normalized = nextValue.trim();
+    if (normalized === lastSavedRef.current) {
+      return;
+    }
+    setSaveState("saving");
+    setErrorMsg("");
+    try {
+      await onSave(productId, normalized, variantId);
+      lastSavedRef.current = normalized;
+      setSaveState("saved");
+    } catch (err: unknown) {
+      setSaveState("error");
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        "Could not save instructions. Please try again.";
+      setErrorMsg(msg);
+    }
+  };
+
+  const handleChange = (value: string) => {
+    const clamped = value.slice(0, MAX_CHEF_INSTRUCTIONS);
+    setDraft(clamped);
+    setSaveState("idle");
+    setErrorMsg("");
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+    }
+    debounceRef.current = window.setTimeout(() => {
+      debounceRef.current = null;
+      void commitSave(clamped);
+    }, 650);
+  };
+
+  const handleBlur = () => {
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    void commitSave(draft);
+  };
+
+  const handleClear = async () => {
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    setDraft("");
+    await commitSave("");
+    setIsEditing(false);
+  };
+
+  if (!isEditing && !savedInstructions) {
+    return (
+      <div className="pt-2">
+        <button
+          type="button"
+          onClick={() => {
+            setDraft(savedInstructions);
+            setSaveState("idle");
+            setErrorMsg("");
+            setIsEditing(true);
+          }}
+          className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#354B35] hover:text-[#253525] transition-colors cursor-pointer"
+        >
+          <ChefHat className="w-3.5 h-3.5 text-[#B99A60]" />
+          <span>Special instructions for chef (optional)</span>
+        </button>
+      </div>
+    );
+  }
+
+  if (!isEditing && savedInstructions) {
+    return (
+      <div className="pt-2.5 flex items-start justify-between gap-2 bg-[#F7F3EA]/80 border border-[#E5DFC5] rounded-xl px-3 py-2 text-xs">
+        <div className="flex items-start gap-2 min-w-0">
+          <ChefHat className="w-3.5 h-3.5 text-[#755C2B] shrink-0 mt-0.5" />
+          <div className="min-w-0">
+            <span className="font-semibold text-[#755C2B] text-[11px] block">
+              Chef instruction
+            </span>
+            <p className="text-[#222922] break-words whitespace-pre-wrap">{savedInstructions}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setDraft(savedInstructions);
+              setSaveState("idle");
+              setErrorMsg("");
+              setIsEditing(true);
+            }}
+            className="text-[11px] font-semibold text-[#354B35] hover:underline cursor-pointer"
+          >
+            Edit
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleClear()}
+            aria-label="Clear special instructions"
+            className="text-[#8A9A86] hover:text-[#C86D51] cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="pt-2.5 space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#354B35]">
+          <ChefHat className="w-3.5 h-3.5 text-[#B99A60]" />
+          <span>Special instructions for chef (optional)</span>
+        </label>
+        <span className="text-[10px] font-medium text-[#6B776A]">
+          {draft.length}/{MAX_CHEF_INSTRUCTIONS}
+        </span>
+      </div>
+
+      <textarea
+        rows={2}
+        maxLength={MAX_CHEF_INSTRUCTIONS}
+        value={draft}
+        onChange={(e) => handleChange(e.target.value)}
+        onBlur={handleBlur}
+        placeholder="e.g. Add a little sugar, make it less sweet, keep nuts separate"
+        className="w-full px-3 py-2 rounded-xl bg-[#F7F3EA] border border-[#E5DFC5] text-xs text-[#222922] placeholder:text-[#8A9A86] focus:outline-none focus:border-[#354B35] resize-none"
+      />
+
+      <div className="flex items-center justify-between gap-2 text-[11px]">
+        <div className="min-h-[16px]">
+          {saveState === "saving" && (
+            <span className="text-[#6B776A]">Saving...</span>
+          )}
+          {saveState === "saved" && (
+            <span className="text-emerald-700 font-medium">Saved for chef</span>
+          )}
+          {saveState === "error" && (
+            <span className="text-rose-700 font-medium">{errorMsg}</span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3">
+          {draft.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void handleClear()}
+              className="font-semibold text-[#C86D51] hover:underline cursor-pointer"
+            >
+              Clear
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (debounceRef.current !== null) {
+                window.clearTimeout(debounceRef.current);
+                debounceRef.current = null;
+              }
+              void commitSave(draft).then(() => setIsEditing(false));
+            }}
+            className="font-semibold text-[#354B35] hover:underline cursor-pointer"
+          >
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function CartPage() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const { status, isAuthenticated, isLoading: isAuthLoading } = useAuth();
-  const { cartItems, appliedCoupon, setQuantity, removeItem, clear } = useCartSync();
+  const { cartItems, appliedCoupon, setQuantity, setItemInstructions, removeItem, clear } = useCartSync();
   const { acceptingOrders } = useOrderingStatus();
   const { data: deliveryConfig } = useDeliveryConfig();
 
@@ -259,8 +470,9 @@ export default function CartPage() {
                   return (
                     <div
                       key={itemKey}
-                      className="p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+                      className="p-5 sm:p-6 space-y-2"
                     >
+                      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                       {/* Thumbnail & Meta */}
                       <div className="flex items-center gap-4">
                         <div className="relative w-20 h-20 rounded-2xl overflow-hidden bg-[#EDE8DE] shrink-0 border border-[#E5DFC5]">
@@ -363,6 +575,14 @@ export default function CartPage() {
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
+                      </div>
+
+                      <CartItemInstructions
+                        productId={item.product.id}
+                        variantId={item.variantId}
+                        savedInstructions={item.specialInstructions || ""}
+                        onSave={setItemInstructions}
+                      />
                     </div>
                   );
                 })}

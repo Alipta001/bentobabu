@@ -37,6 +37,8 @@ function parseCartData(raw: any): { items: CartItem[]; itemTotal: number } {
       variantId: it.variantId || null,
       variantName: it.variantName || null,
       unitPrice: typeof it.unitPrice === "number" ? it.unitPrice : undefined,
+      specialInstructions:
+        typeof it.specialInstructions === "string" ? it.specialInstructions : "",
     }));
 
   return { items, itemTotal: typeof data.itemTotal === "number" ? data.itemTotal : 0 };
@@ -75,6 +77,9 @@ export const cartService = {
             productId: it.product.id || (it.product as any)._id,
             quantity: it.quantity || 1,
             variantId: it.variantId || undefined,
+            ...(typeof it.specialInstructions === "string"
+              ? { specialInstructions: it.specialInstructions }
+              : {}),
           })),
       };
 
@@ -97,11 +102,21 @@ export const cartService = {
   /**
    * Add item to customer cart in backend (/cart/items)
    */
-  async addItem(productId: string, quantity = 1, variantId?: string | null): Promise<{ items: CartItem[]; itemTotal: number }> {
+  async addItem(
+    productId: string,
+    quantity = 1,
+    variantId?: string | null,
+    specialInstructions?: string
+  ): Promise<{ items: CartItem[]; itemTotal: number }> {
     try {
       const response = await apiClient.post<
         ApiResponse<{ cart: BackendCartResponse }> | { cart: BackendCartResponse }
-      >(API_ENDPOINTS.CART.ADD_ITEM, { productId, quantity, variantId: variantId || undefined });
+      >(API_ENDPOINTS.CART.ADD_ITEM, {
+        productId,
+        quantity,
+        variantId: variantId || undefined,
+        ...(specialInstructions !== undefined ? { specialInstructions } : {}),
+      });
 
       const parsed = parseCartData(response.data);
       if (parsed.items.length > 0) {
@@ -146,6 +161,24 @@ export const cartService = {
       console.error("[cartService] Error updating quantity:", err);
       return await this.getCart();
     }
+  },
+
+  /**
+   * Update special preparation instructions for a cart item (/cart/items/:productId)
+   */
+  async updateInstructions(
+    productId: string,
+    specialInstructions: string,
+    variantId?: string | null
+  ): Promise<{ items: CartItem[]; itemTotal: number }> {
+    const response = await apiClient.patch<
+      ApiResponse<{ cart: BackendCartResponse }> | { cart: BackendCartResponse }
+    >(API_ENDPOINTS.CART.UPDATE_ITEM(productId), {
+      specialInstructions,
+      variantId: variantId || undefined,
+    });
+
+    return parseCartData(response.data);
   },
 
   /**

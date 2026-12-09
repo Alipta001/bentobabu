@@ -63,6 +63,8 @@ export const normalizeOrder = (ord: any): Order => {
         quantity: it.quantity || 1,
         subtotal: it.subtotal || (it.unitPrice || it.price || 0) * (it.quantity || 1),
         dietary: it.dietary || "vegetarian",
+        specialInstructions:
+          typeof it.specialInstructions === "string" ? it.specialInstructions : "",
       }))
     : [];
 
