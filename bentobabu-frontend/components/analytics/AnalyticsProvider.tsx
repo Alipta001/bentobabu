@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useRef, useSyncExternalStore } from "react"
 import { usePathname, useSearchParams } from "next/navigation";
 import { GoogleTagManager } from "@next/third-parties/google";
 import { Analytics } from "@vercel/analytics/next";
+import { MetaPixel } from "@/components/analytics/MetaPixel";
 import {
   CONSENT_CHANGED_EVENT,
   ensureConsentModeInitialized,
@@ -101,6 +102,7 @@ export function AnalyticsProvider() {
   return (
     <>
       {gtmId && canTrack && <GoogleTagManager gtmId={gtmId} />}
+      {canTrack && <MetaPixel canTrack={canTrack} />}
       {canTrack && (
         <Analytics
           beforeSend={(event) => {
