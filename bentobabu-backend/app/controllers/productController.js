@@ -65,7 +65,24 @@ const normalizeDietaryTags = (tags = []) => {
   return Array.from(result);
 };
 
-const validateAndNormalizeVariants = (hasVariants, variantLabel, rawVariants) => {
+const normalizeMetaCatalogId = (rawValue) => {
+  if (rawValue === undefined) {
+    return { provided: false, value: '' };
+  }
+  if (rawValue === null) {
+    return { provided: true, value: '' };
+  }
+  if (typeof rawValue !== 'string') {
+    throw new Error('metaCatalogId must be a string');
+  }
+  const trimmed = rawValue.trim();
+  if (trimmed.length > 120) {
+    throw new Error('Meta Catalog ID cannot exceed 120 characters');
+  }
+  return { provided: true, value: trimmed };
+};
+
+const validateAndNormalizeVariants = (hasVariants, variantLabel, rawVariants, existingVariants = []) => {
   const isEnabled = Boolean(hasVariants);
   if (!isEnabled) {
     return {
@@ -107,11 +124,24 @@ const validateAndNormalizeVariants = (hasVariants, variantLabel, rawVariants) =>
     const isAvailable = v.isAvailable !== undefined ? Boolean(v.isAvailable) : true;
     const sortOrder = Number.isInteger(Number(v.sortOrder)) ? Number(v.sortOrder) : i + 1;
 
+    const existingMatch =
+      (v._id || v.id) && Array.isArray(existingVariants)
+        ? existingVariants.find((ev) => ev && ev._id && ev._id.toString() === String(v._id || v.id))
+        : null;
+
+    const parsedMetaCatalogId = normalizeMetaCatalogId(v.metaCatalogId);
+    const resolvedMetaCatalogId = parsedMetaCatalogId.provided
+      ? parsedMetaCatalogId.value
+      : typeof existingMatch?.metaCatalogId === 'string'
+      ? existingMatch.metaCatalogId
+      : '';
+
     const variantDoc = {
       name,
       price,
       isAvailable,
       sortOrder,
+      metaCatalogId: resolvedMetaCatalogId,
     };
 
     if (v._id && mongoose.Types.ObjectId.isValid(v._id)) {
@@ -824,6 +854,7 @@ class ProductController {
         hasVariants,
         variantLabel,
         variants,
+        metaCatalogId,
       } = req.body;
 
       if (!name || typeof name !== 'string' || !name.trim()) {
@@ -970,10 +1001,12 @@ class ProductController {
       const resolvedDietaryTags = normalizeDietaryTags(rawDietaryInput);
 
       let normalizedPortionSize = '';
+      let parsedMetaCatalogId;
       try {
         normalizedPortionSize = normalizePortionSize(
           portionSize !== undefined ? portionSize : req.body.servingSize
         );
+        parsedMetaCatalogId = normalizeMetaCatalogId(metaCatalogId);
       } catch (err) {
         return res.status(400).json({
           success: false,
@@ -1016,6 +1049,7 @@ class ProductController {
         hasVariants: normalizedVariantsData.hasVariants,
         variantLabel: normalizedVariantsData.variantLabel,
         variants: normalizedVariantsData.variants,
+        metaCatalogId: parsedMetaCatalogId.provided ? parsedMetaCatalogId.value : '',
         displayOrder: nextDisplayOrder,
       });
 
@@ -1173,7 +1207,19 @@ class ProductController {
         hasVariants,
         variantLabel,
         variants,
+        metaCatalogId,
       } = req.body;
+
+      if (metaCatalogId !== undefined) {
+        try {
+          const parsedMetaCatalogId = normalizeMetaCatalogId(metaCatalogId);
+          if (parsedMetaCatalogId.provided) {
+            product.metaCatalogId = parsedMetaCatalogId.value;
+          }
+        } catch (err) {
+          return res.status(400).json({ success: false, message: err.message });
+        }
+      }
 
       if (name !== undefined) {
         if (typeof name !== 'string' || !name.trim()) {
@@ -1386,7 +1432,8 @@ class ProductController {
           normalizedVariantsData = validateAndNormalizeVariants(
             targetHasVariants,
             targetLabel,
-            targetVariants
+            targetVariants,
+            product.variants
           );
         } catch (err) {
           return res.status(400).json({

@@ -51,6 +51,12 @@ const productVariantSchema = new mongoose.Schema(
       type: Number,
       default: 1,
     },
+    metaCatalogId: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: [120, 'Meta Catalog ID cannot exceed 120 characters'],
+    },
   },
   { _id: true }
 );
@@ -219,6 +225,12 @@ const productSchema = new mongoose.Schema(
       default: 0,
       min: [0, 'Total reviews cannot be negative'],
       index: true,
+    },
+    metaCatalogId: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: [120, 'Meta Catalog ID cannot exceed 120 characters'],
     },
   },
   {

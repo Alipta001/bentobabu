@@ -54,6 +54,7 @@ export interface ProductVariant {
   price: number;
   isAvailable: boolean;
   sortOrder?: number;
+  metaCatalogId?: string;
 }
 
 export interface Product {
@@ -98,6 +99,7 @@ export interface Product {
   hasVariants?: boolean;
   variantLabel?: string;
   variants?: ProductVariant[];
+  metaCatalogId?: string;
 }
 
 export interface CartItem {

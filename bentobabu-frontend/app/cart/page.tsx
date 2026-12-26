@@ -38,6 +38,7 @@ import {
   trackRemoveFromCart,
   trackViewCart,
 } from "@/lib/analytics";
+import { trackMetaAddToCart } from "@/lib/metaEvents";
 import { useAnalyticsConsent } from "@/components/analytics/useAnalyticsConsent";
 
 const MAX_CHEF_INSTRUCTIONS = 200;
@@ -542,6 +543,10 @@ export default function CartPage() {
                                 item.variantName,
                                 item.unitPrice ?? item.product.price
                               );
+                              trackMetaAddToCart(item.product, 1, {
+                                variantId: item.variantId,
+                                unitPrice: item.unitPrice ?? item.product.price,
+                              });
                             }}
                             disabled={item.product.isAvailable === false}
                             className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-black/5 disabled:opacity-40 disabled:cursor-not-allowed"

@@ -39,6 +39,7 @@ export interface BackendProduct {
   hasVariants?: boolean;
   variantLabel?: string;
   variants?: ProductVariant[];
+  metaCatalogId?: string;
   createdAt?: string;
 }
 
@@ -177,6 +178,7 @@ export const mapBackendProduct = (p: BackendProduct): Product => {
       allergens: p.allergens || [],
       hasVariants: p.hasVariants ?? false,
       variantLabel: p.variantLabel || "Choose Option",
+      metaCatalogId: typeof p.metaCatalogId === "string" ? p.metaCatalogId.trim() : "",
       variants: Array.isArray(p.variants)
         ? p.variants.map((v) => ({
             _id: v._id || v.id,
@@ -185,6 +187,7 @@ export const mapBackendProduct = (p: BackendProduct): Product => {
             price: v.price,
             isAvailable: v.isAvailable ?? true,
             sortOrder: v.sortOrder ?? 1,
+            metaCatalogId: typeof v.metaCatalogId === "string" ? v.metaCatalogId.trim() : "",
           }))
         : [],
     nutritionalInfo: p.nutrition
@@ -300,6 +303,9 @@ export const productService = {
       isActive: true,
       hasVariants: Boolean(data.hasVariants),
       variantLabel: data.variantLabel || "Choose Option",
+      ...(data.metaCatalogId !== undefined
+        ? { metaCatalogId: typeof data.metaCatalogId === "string" ? data.metaCatalogId.trim() : "" }
+        : {}),
       variants: Array.isArray(data.variants)
         ? data.variants.map((v, i) => ({
             name: v.name.trim(),
@@ -307,6 +313,9 @@ export const productService = {
             isAvailable: v.isAvailable ?? true,
             sortOrder: v.sortOrder ?? i + 1,
             ...(v._id || v.id ? { _id: v._id || v.id } : {}),
+            ...(v.metaCatalogId !== undefined
+              ? { metaCatalogId: typeof v.metaCatalogId === "string" ? v.metaCatalogId.trim() : "" }
+              : {}),
           }))
         : [],
     };
@@ -375,6 +384,9 @@ export const productService = {
     if (data.allergens !== undefined) payload.allergens = data.allergens;
     if (data.hasVariants !== undefined) payload.hasVariants = Boolean(data.hasVariants);
     if (data.variantLabel !== undefined) payload.variantLabel = data.variantLabel;
+    if (data.metaCatalogId !== undefined) {
+      payload.metaCatalogId = typeof data.metaCatalogId === "string" ? data.metaCatalogId.trim() : "";
+    }
     if (data.variants !== undefined) {
       payload.variants = Array.isArray(data.variants)
         ? data.variants.map((v, i) => ({
@@ -383,6 +395,9 @@ export const productService = {
             isAvailable: v.isAvailable ?? true,
             sortOrder: v.sortOrder ?? i + 1,
             ...(v._id || v.id ? { _id: v._id || v.id } : {}),
+            ...(v.metaCatalogId !== undefined
+              ? { metaCatalogId: typeof v.metaCatalogId === "string" ? v.metaCatalogId.trim() : "" }
+              : {}),
           }))
         : [];
     }

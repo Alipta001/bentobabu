@@ -140,6 +140,7 @@ export const normalizeProduct = (item: any): Product => {
     tags: Array.isArray(item.tags) ? item.tags : item.dietaryTags || [],
     hasVariants: Boolean(item.hasVariants),
     variantLabel: item.variantLabel || "Choose Option",
+    metaCatalogId: typeof item.metaCatalogId === "string" ? item.metaCatalogId.trim() : "",
     variants: Array.isArray(item.variants)
       ? item.variants.map((v: any, idx: number) => ({
         _id: v._id || v.id,
@@ -148,6 +149,7 @@ export const normalizeProduct = (item: any): Product => {
         price: typeof v.price === "number" ? v.price : Number(v.price) || 0,
         isAvailable: v.isAvailable !== false,
         sortOrder: v.sortOrder ?? idx + 1,
+        metaCatalogId: typeof v.metaCatalogId === "string" ? v.metaCatalogId.trim() : "",
       }))
       : [],
   };
