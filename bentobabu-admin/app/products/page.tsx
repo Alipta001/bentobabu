@@ -72,6 +72,7 @@ function ProductsContent() {
     hasVariants: false,
     variantLabel: "Choose Option",
     variants: [],
+    metaCatalogId: "",
   });
 
   const { data: products = [], isLoading } = useAdminProducts({
@@ -122,6 +123,7 @@ function ProductsContent() {
       hasVariants: false,
       variantLabel: "Choose Option",
       variants: [],
+      metaCatalogId: "",
     });
     setModalOpen(true);
   };
@@ -168,6 +170,7 @@ function ProductsContent() {
       hasVariants: p.hasVariants || false,
       variantLabel: p.variantLabel || "Choose Option",
       variants: p.variants || [],
+      metaCatalogId: p.metaCatalogId || "",
     });
     setModalOpen(true);
   };
@@ -768,6 +771,27 @@ function ProductsContent() {
                                   />
                                 </div>
 
+                                <div className="w-36">
+                                  <label className="text-[10px] text-[#8A9A86] font-semibold block">
+                                    Meta Catalog ID
+                                  </label>
+                                  <input
+                                    type="text"
+                                    maxLength={120}
+                                    value={v.metaCatalogId || ""}
+                                    placeholder="e.g. meal-..."
+                                    onChange={(e) => {
+                                      const updated = [...(formData.variants || [])];
+                                      updated[idx] = {
+                                        ...updated[idx],
+                                        metaCatalogId: e.target.value,
+                                      };
+                                      setFormData({ ...formData, variants: updated });
+                                    }}
+                                    className="w-full p-1.5 text-xs rounded-lg border border-[#E5DFC5] bg-[#F7F3EA]"
+                                  />
+                                </div>
+
                                 <div className="flex flex-col items-center">
                                   <label className="text-[10px] text-[#8A9A86] font-semibold block">
                                     Available
@@ -952,6 +976,22 @@ function ProductsContent() {
                     }
                     maxLength={60}
                     placeholder="e.g. 400g, 350g, 250 ml"
+                    className="w-full p-2.5 rounded-xl bg-[#F7F3EA] border border-[#E5DFC5]"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-bold text-[#1F271F]">
+                    Meta Catalog ID (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.metaCatalogId || ""}
+                    onChange={(e) =>
+                      setFormData({ ...formData, metaCatalogId: e.target.value })
+                    }
+                    maxLength={120}
+                    placeholder="e.g. meal-1796309437819"
                     className="w-full p-2.5 rounded-xl bg-[#F7F3EA] border border-[#E5DFC5]"
                   />
                 </div>

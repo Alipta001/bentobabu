@@ -15,6 +15,7 @@ import { useOrderingStatus } from "@/context/OrderingStatusContext";
 import { getOptimizedImageUrl, isCloudinaryUrl } from "@/utils/mediaUrl";
 import { stripHtmlTags } from "@/utils/textFormat";
 import { trackAddToCart, trackRemoveFromCart, trackSelectItem } from "@/lib/analytics";
+import { trackMetaAddToCart } from "@/lib/metaEvents";
 
 interface ProductCardProps {
   product: Product;
@@ -68,6 +69,7 @@ function ProductCardComponent({
     if (isSoldOut || !product.isAvailable) return;
     addItem(product, 1);
     trackAddToCart(product, 1);
+    trackMetaAddToCart(product, 1, { unitPrice: product.price });
     setJustAdded(true);
     showToast({
       title: `Added to Cart`,
@@ -91,6 +93,7 @@ function ProductCardComponent({
     }
     setQuantity(product.id, quantityInCart + 1);
     trackAddToCart(product, 1);
+    trackMetaAddToCart(product, 1, { unitPrice: product.price });
   };
 
   const handleDecrement = (e: React.MouseEvent) => {

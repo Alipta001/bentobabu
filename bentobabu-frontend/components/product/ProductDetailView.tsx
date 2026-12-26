@@ -31,6 +31,7 @@ import { getOptimizedImageUrl, isCloudinaryUrl } from "@/utils/mediaUrl";
 import { deduplicateUrls } from "@/services/productService";
 import { ProductDescription } from "@/components/product/ProductDescription";
 import { trackAddToCart, trackViewItem } from "@/lib/analytics";
+import { trackMetaAddToCart, trackMetaViewContent } from "@/lib/metaEvents";
 import { useAnalyticsConsent } from "@/components/analytics/useAnalyticsConsent";
 
 interface ProductDetailViewProps {
@@ -153,6 +154,7 @@ export function ProductDetailView({
 
   const consentGranted = useAnalyticsConsent();
   const viewedProductIdRef = useRef<string | null>(null);
+  const viewedMetaKeyRef = useRef<string | null>(null);
   useEffect(() => {
     if (!consentGranted) return;
     const pid = String(product.id || product._id || "");
@@ -161,12 +163,27 @@ export function ProductDetailView({
     trackViewItem(product, effectivePrice, selectedVariant?.name || null);
   }, [consentGranted, product, effectivePrice, selectedVariant]);
 
+  useEffect(() => {
+    if (!consentGranted) return;
+    const pid = String(product.id || product._id || "");
+    const vid = selectedVariant?._id || selectedVariant?.id || null;
+    const metaKey = `${pid}:${vid ? String(vid) : "default"}`;
+    if (!pid || viewedMetaKeyRef.current === metaKey) return;
+    viewedMetaKeyRef.current = metaKey;
+    trackMetaViewContent(product, {
+      variantId: vid ? String(vid) : null,
+      variantName: selectedVariant?.name || null,
+      unitPrice: effectivePrice,
+    });
+  }, [consentGranted, product, effectivePrice, selectedVariant]);
+
   const handleAddToCart = () => {
     if (isVariantUnavailable) return;
+    const variantId = selectedVariant?._id || selectedVariant?.id || null;
     addItem(
       product,
       quantity,
-      selectedVariant?._id || selectedVariant?.id || null,
+      variantId,
       selectedVariant?.name || null,
       effectivePrice
     );
@@ -176,6 +193,10 @@ export function ProductDetailView({
       selectedVariant?.name || null,
       effectivePrice
     );
+    trackMetaAddToCart(product, quantity, {
+      variantId: variantId ? String(variantId) : null,
+      unitPrice: effectivePrice,
+    });
     setAddedSuccess(true);
     showToast({
       title: "Added to Bento Cart",
