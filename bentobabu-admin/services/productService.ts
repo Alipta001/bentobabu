@@ -40,6 +40,7 @@ export interface BackendProduct {
   variantLabel?: string;
   variants?: ProductVariant[];
   metaCatalogId?: string;
+  profitPerUnit?: number | null;
   createdAt?: string;
 }
 
@@ -179,6 +180,8 @@ export const mapBackendProduct = (p: BackendProduct): Product => {
       hasVariants: p.hasVariants ?? false,
       variantLabel: p.variantLabel || "Choose Option",
       metaCatalogId: typeof p.metaCatalogId === "string" ? p.metaCatalogId.trim() : "",
+      profitPerUnit:
+        typeof p.profitPerUnit === "number" && Number.isFinite(p.profitPerUnit) ? p.profitPerUnit : null,
       variants: Array.isArray(p.variants)
         ? p.variants.map((v) => ({
             _id: v._id || v.id,
@@ -188,6 +191,10 @@ export const mapBackendProduct = (p: BackendProduct): Product => {
             isAvailable: v.isAvailable ?? true,
             sortOrder: v.sortOrder ?? 1,
             metaCatalogId: typeof v.metaCatalogId === "string" ? v.metaCatalogId.trim() : "",
+            profitPerUnit:
+              typeof v.profitPerUnit === "number" && Number.isFinite(v.profitPerUnit)
+                ? v.profitPerUnit
+                : null,
           }))
         : [],
     nutritionalInfo: p.nutrition
@@ -306,6 +313,7 @@ export const productService = {
       ...(data.metaCatalogId !== undefined
         ? { metaCatalogId: typeof data.metaCatalogId === "string" ? data.metaCatalogId.trim() : "" }
         : {}),
+      ...(data.profitPerUnit !== undefined ? { profitPerUnit: data.profitPerUnit } : {}),
       variants: Array.isArray(data.variants)
         ? data.variants.map((v, i) => ({
             name: v.name.trim(),
@@ -316,6 +324,7 @@ export const productService = {
             ...(v.metaCatalogId !== undefined
               ? { metaCatalogId: typeof v.metaCatalogId === "string" ? v.metaCatalogId.trim() : "" }
               : {}),
+            ...(v.profitPerUnit !== undefined ? { profitPerUnit: v.profitPerUnit } : {}),
           }))
         : [],
     };
@@ -387,6 +396,9 @@ export const productService = {
     if (data.metaCatalogId !== undefined) {
       payload.metaCatalogId = typeof data.metaCatalogId === "string" ? data.metaCatalogId.trim() : "";
     }
+    if (data.profitPerUnit !== undefined) {
+      payload.profitPerUnit = data.profitPerUnit;
+    }
     if (data.variants !== undefined) {
       payload.variants = Array.isArray(data.variants)
         ? data.variants.map((v, i) => ({
@@ -398,6 +410,7 @@ export const productService = {
             ...(v.metaCatalogId !== undefined
               ? { metaCatalogId: typeof v.metaCatalogId === "string" ? v.metaCatalogId.trim() : "" }
               : {}),
+            ...(v.profitPerUnit !== undefined ? { profitPerUnit: v.profitPerUnit } : {}),
           }))
         : [];
     }

@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { ManualRevenueEntry } = require('../models');
+const { ManualRevenueEntry, Product } = require('../models');
 const { redisDelPattern } = require('../config/redis');
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
@@ -68,6 +68,111 @@ function formatEntry(doc) {
     delete obj._id;
   }
   return obj;
+}
+
+async function resolveManualRevenueItems(rawItems) {
+  if (!Array.isArray(rawItems)) {
+    const err = new Error('items must be an array.');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (rawItems.length === 0) {
+    return { items: [], totalProfit: 0 };
+  }
+
+  const normalizedRequests = [];
+  const productIdSet = new Set();
+
+  for (let i = 0; i < rawItems.length; i++) {
+    const raw = rawItems[i];
+    if (!raw || typeof raw !== 'object') {
+      const err = new Error(`Invalid item at position ${i + 1}.`);
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const productId = typeof raw.product === 'string' ? raw.product.trim() : String(raw.product || '').trim();
+    if (!mongoose.Types.ObjectId.isValid(productId)) {
+      const err = new Error(`Invalid product ID at item position ${i + 1}.`);
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const quantity = Number(raw.quantity);
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      const err = new Error(`Quantity at item position ${i + 1} must be an integer >= 1.`);
+      err.statusCode = 400;
+      throw err;
+    }
+
+    let variantId = null;
+    if (raw.variantId !== undefined && raw.variantId !== null && String(raw.variantId).trim() !== '') {
+      const rawVar = String(raw.variantId).trim();
+      if (!mongoose.Types.ObjectId.isValid(rawVar)) {
+        const err = new Error(`Invalid variant ID at item position ${i + 1}.`);
+        err.statusCode = 400;
+        throw err;
+      }
+      variantId = rawVar;
+    }
+
+    productIdSet.add(productId);
+    normalizedRequests.push({ productId, variantId, quantity });
+  }
+
+  const products = await Product.find({ _id: { $in: Array.from(productIdSet) } }).lean();
+  const productMap = new Map(products.map((p) => [p._id.toString(), p]));
+
+  const resolvedItems = [];
+  let totalProfitPaise = 0;
+
+  for (const reqItem of normalizedRequests) {
+    const product = productMap.get(reqItem.productId);
+    if (!product) {
+      const err = new Error(`Product not found for ID ${reqItem.productId}.`);
+      err.statusCode = 400;
+      throw err;
+    }
+
+    let matchedVariant = null;
+    if (reqItem.variantId) {
+      matchedVariant = Array.isArray(product.variants)
+        ? product.variants.find((v) => v && v._id && v._id.toString() === reqItem.variantId)
+        : null;
+      if (!matchedVariant) {
+        const err = new Error(`Selected variant not found for product "${product.name}".`);
+        err.statusCode = 400;
+        throw err;
+      }
+    }
+
+    const unitPrice = matchedVariant ? Number(matchedVariant.price) || 0 : Number(product.price) || 0;
+    const rawProfitPerUnit =
+      matchedVariant && typeof matchedVariant.profitPerUnit === 'number' && Number.isFinite(matchedVariant.profitPerUnit)
+        ? matchedVariant.profitPerUnit
+        : typeof product.profitPerUnit === 'number' && Number.isFinite(product.profitPerUnit)
+        ? product.profitPerUnit
+        : 0;
+    const profitPerUnitPaise = Math.max(0, Math.round(rawProfitPerUnit * 100));
+    const itemProfitPaise = profitPerUnitPaise * reqItem.quantity;
+    totalProfitPaise += itemProfitPaise;
+
+    resolvedItems.push({
+      product: product._id,
+      productName: product.name,
+      variantId: matchedVariant ? matchedVariant._id : null,
+      variantName: matchedVariant ? matchedVariant.name : null,
+      quantity: reqItem.quantity,
+      unitPrice: Math.round(unitPrice * 100) / 100,
+      profitPerUnit: profitPerUnitPaise / 100,
+      totalProfit: itemProfitPaise / 100,
+    });
+  }
+
+  return {
+    items: resolvedItems,
+    totalProfit: totalProfitPaise / 100,
+  };
 }
 
 class AdminManualRevenueController {
@@ -263,6 +368,18 @@ class AdminManualRevenueController {
         typeof body.customerPhone === 'string' ? body.customerPhone.trim().slice(0, 20) : '';
       const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 500) : '';
 
+      let resolvedItemsData = { items: [], totalProfit: 0 };
+      if (body.items !== undefined) {
+        try {
+          resolvedItemsData = await resolveManualRevenueItems(body.items);
+        } catch (itemErr) {
+          return res.status(itemErr.statusCode || 400).json({
+            success: false,
+            message: itemErr.message,
+          });
+        }
+      }
+
       const actorId = req.user.id;
       const now = new Date();
 
@@ -276,6 +393,8 @@ class AdminManualRevenueController {
         customerPhone,
         description,
         notes,
+        items: resolvedItemsData.items,
+        totalProfit: resolvedItemsData.totalProfit,
         status: 'ACTIVE',
         createdBy: actorId,
         idempotencyKey,
@@ -453,6 +572,22 @@ class AdminManualRevenueController {
       if (body.notes !== undefined) {
         previousValues.notes = existing.notes;
         updates.notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 500) : '';
+      }
+
+      // Preserve existing product attribution when items is omitted; explicitly [] clears it.
+      if (body.items !== undefined) {
+        try {
+          const resolvedItemsData = await resolveManualRevenueItems(body.items);
+          previousValues.items = Array.isArray(existing.items) ? existing.items : [];
+          previousValues.totalProfit = typeof existing.totalProfit === 'number' ? existing.totalProfit : 0;
+          updates.items = resolvedItemsData.items;
+          updates.totalProfit = resolvedItemsData.totalProfit;
+        } catch (itemErr) {
+          return res.status(itemErr.statusCode || 400).json({
+            success: false,
+            message: itemErr.message,
+          });
+        }
       }
 
       if (Object.keys(updates).length === 0) {

@@ -57,6 +57,11 @@ const productVariantSchema = new mongoose.Schema(
       trim: true,
       maxlength: [120, 'Meta Catalog ID cannot exceed 120 characters'],
     },
+    profitPerUnit: {
+      type: Number,
+      min: [0, 'Profit per unit cannot be negative'],
+      default: null,
+    },
   },
   { _id: true }
 );
@@ -231,6 +236,11 @@ const productSchema = new mongoose.Schema(
       default: '',
       trim: true,
       maxlength: [120, 'Meta Catalog ID cannot exceed 120 characters'],
+    },
+    profitPerUnit: {
+      type: Number,
+      min: [0, 'Profit per unit cannot be negative'],
+      default: null,
     },
   },
   {

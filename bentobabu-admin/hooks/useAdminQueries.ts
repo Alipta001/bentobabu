@@ -78,6 +78,18 @@ export function useRevenueAnalytics(period: string = "30d") {
   });
 }
 
+export function useDashboardProfit(params?: AnalyticsFilterParams) {
+  const isAuthReady = useAdminQueryReady();
+  return useQuery({
+    queryKey: ["admin", "dashboard", "profit", params],
+    queryFn: () => analyticsService.getProfit(params),
+    staleTime: 30 * 1000,
+    refetchOnWindowFocus: false,
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
+  });
+}
+
 export function useDashboardSummary(params?: AnalyticsFilterParams) {
   const isAuthReady = useAdminQueryReady();
   return useQuery({
@@ -1453,6 +1465,7 @@ function invalidateManualAndDashboardRevenue(queryClient: ReturnType<typeof useQ
   queryClient.invalidateQueries({ queryKey: ["admin", "dashboard", "summary"] });
   queryClient.invalidateQueries({ queryKey: ["admin", "dashboard", "revenue"] });
   queryClient.invalidateQueries({ queryKey: ["admin", "dashboard", "overview"] });
+  queryClient.invalidateQueries({ queryKey: ["admin", "dashboard", "profit"] });
   queryClient.invalidateQueries({ queryKey: ["admin", "revenueSummary"] });
   queryClient.invalidateQueries({ queryKey: ["admin", "revenueAnalytics"] });
   queryClient.invalidateQueries({ queryKey: ["admin", "kpis"] });

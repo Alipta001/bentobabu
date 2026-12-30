@@ -22,6 +22,7 @@ export const ADMIN_API_ENDPOINTS = {
     PAYMENTS: "/admin/dashboard/payments",
     DELIVERY: "/admin/dashboard/delivery",
     PEAK_HOURS: "/admin/dashboard/peak-hours",
+    PROFIT: "/admin/dashboard/profit",
   },
   SERVICE_EXPANSION: {
     SUMMARY: "/admin/service-expansion/summary",

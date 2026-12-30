@@ -53,6 +53,7 @@ export interface ProductVariant {
   isAvailable: boolean;
   sortOrder?: number;
   metaCatalogId?: string;
+  profitPerUnit?: number | null;
 }
 
 export interface Product {
@@ -90,6 +91,7 @@ export interface Product {
   variantLabel?: string;
   variants?: ProductVariant[];
   metaCatalogId?: string;
+  profitPerUnit?: number | null;
   createdAt: string;
 }
 
@@ -964,6 +966,23 @@ export interface ManualRevenueAuditEvent {
   previousValues?: Record<string, unknown> | null;
 }
 
+export interface ManualRevenueItemInput {
+  product: string;
+  variantId?: string | null;
+  quantity: number;
+}
+
+export interface ManualRevenueItemSnapshot {
+  product: string;
+  productName: string;
+  variantId?: string | null;
+  variantName?: string | null;
+  quantity: number;
+  unitPrice: number;
+  profitPerUnit: number;
+  totalProfit: number;
+}
+
 export interface ManualRevenueEntry {
   id: string;
   amount: number;
@@ -975,6 +994,8 @@ export interface ManualRevenueEntry {
   customerPhone?: string;
   description: string;
   notes?: string;
+  items?: ManualRevenueItemSnapshot[];
+  totalProfit?: number;
   status: ManualRevenueStatus;
   createdBy: string | ManualRevenueActor;
   updatedBy?: string | ManualRevenueActor | null;
@@ -1019,6 +1040,7 @@ export interface CreateManualRevenuePayload {
   customerPhone?: string;
   description: string;
   notes?: string;
+  items?: ManualRevenueItemInput[];
   idempotencyKey: string;
 }
 
@@ -1031,9 +1053,47 @@ export interface CorrectManualRevenuePayload {
   customerPhone?: string;
   description?: string;
   notes?: string;
+  items?: ManualRevenueItemInput[];
   reason: string;
 }
 
 export interface VoidManualRevenuePayload {
   reason: string;
+}
+
+export interface DashboardProfitProductRow {
+  productId: string | null;
+  productName: string;
+  variantId: string | null;
+  variantName: string;
+  onlineQuantity: number;
+  offlineQuantity: number;
+  totalQuantity: number;
+  onlineProfit: number;
+  offlineProfit: number;
+  totalProfit: number;
+  avgProfitPerUnit: number;
+}
+
+export interface DashboardProfitResponse {
+  period: string;
+  startDate: string;
+  endDate: string;
+  accountingScopeNote: string;
+  summary: {
+    totalProfit: number;
+    onlineProfit: number;
+    offlineProfit: number;
+    totalUnitsSold: number;
+    onlineUnitsSold: number;
+    offlineUnitsSold: number;
+    deliveredOrdersCount: number;
+    attributedOfflineSalesCount: number;
+    unattributedOfflineSalesCount: number;
+    partialRefunds: {
+      orderCount: number;
+      totalRefundAmount: number;
+    };
+  };
+  products: DashboardProfitProductRow[];
 }

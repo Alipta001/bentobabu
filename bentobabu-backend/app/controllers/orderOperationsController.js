@@ -847,6 +847,7 @@ class OrderOperationsController {
         }
 
         // OTP verified successfully or OTP verification skipped: atomically mark DELIVERED and clear OTP
+        const deliveredAtNow = new Date();
         const updatedOrder = await Order.findOneAndUpdate(
           {
             _id: id,
@@ -857,6 +858,7 @@ class OrderOperationsController {
           {
             $set: {
               orderStatus: 'DELIVERED',
+              deliveredAt: deliveredAtNow,
               deliveryOTP: null,
               deliveryOtpCode: null,
               deliveryOtpExpiresAt: null,
@@ -866,7 +868,7 @@ class OrderOperationsController {
               statusHistory: {
                 status: 'DELIVERED',
                 changedBy: req.user.id,
-                changedAt: new Date(),
+                changedAt: deliveredAtNow,
                 note: otpRequired
                   ? (note || 'Order successfully delivered and verified with OTP')
                   : (note || 'Order successfully delivered (OTP verification disabled)'),

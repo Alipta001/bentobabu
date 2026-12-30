@@ -73,6 +73,7 @@ function ProductsContent() {
     variantLabel: "Choose Option",
     variants: [],
     metaCatalogId: "",
+    profitPerUnit: null,
   });
 
   const { data: products = [], isLoading } = useAdminProducts({
@@ -124,6 +125,7 @@ function ProductsContent() {
       variantLabel: "Choose Option",
       variants: [],
       metaCatalogId: "",
+      profitPerUnit: null,
     });
     setModalOpen(true);
   };
@@ -171,6 +173,7 @@ function ProductsContent() {
       variantLabel: p.variantLabel || "Choose Option",
       variants: p.variants || [],
       metaCatalogId: p.metaCatalogId || "",
+      profitPerUnit: typeof p.profitPerUnit === "number" ? p.profitPerUnit : null,
     });
     setModalOpen(true);
   };
@@ -771,6 +774,29 @@ function ProductsContent() {
                                   />
                                 </div>
 
+                                <div className="w-24">
+                                  <label className="text-[10px] text-[#8A9A86] font-semibold block">
+                                    Profit (₹)
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    step="0.01"
+                                    placeholder="Optional"
+                                    value={v.profitPerUnit ?? ""}
+                                    onChange={(e) => {
+                                      const raw = e.target.value;
+                                      const updated = [...(formData.variants || [])];
+                                      updated[idx] = {
+                                        ...updated[idx],
+                                        profitPerUnit: raw === "" ? null : Number(raw),
+                                      };
+                                      setFormData({ ...formData, variants: updated });
+                                    }}
+                                    className="w-full p-1.5 text-xs rounded-lg border border-[#E5DFC5] bg-[#F7F3EA]"
+                                  />
+                                </div>
+
                                 <div className="w-36">
                                   <label className="text-[10px] text-[#8A9A86] font-semibold block">
                                     Meta Catalog ID
@@ -976,6 +1002,27 @@ function ProductsContent() {
                     }
                     maxLength={60}
                     placeholder="e.g. 400g, 350g, 250 ml"
+                    className="w-full p-2.5 rounded-xl bg-[#F7F3EA] border border-[#E5DFC5]"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-bold text-[#1F271F]">
+                    Profit Per Unit (₹) (Optional)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={formData.profitPerUnit ?? ""}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setFormData({
+                        ...formData,
+                        profitPerUnit: raw === "" ? null : Number(raw),
+                      });
+                    }}
+                    placeholder="e.g. 65"
                     className="w-full p-2.5 rounded-xl bg-[#F7F3EA] border border-[#E5DFC5]"
                   />
                 </div>

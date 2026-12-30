@@ -16,5 +16,6 @@ router.get('/locations', AdminDashboardController.getLocations);
 router.get('/payments', AdminDashboardController.getPayments);
 router.get('/delivery', AdminDashboardController.getDelivery);
 router.get('/peak-hours', AdminDashboardController.getPeakHours);
+router.get('/profit', AdminDashboardController.getProfit);
 
 module.exports = router;
