@@ -284,7 +284,7 @@ export function ProductDetailView({
                 fetchPriority="high"
                 loading="eager"
                 sizes="(max-width: 1024px) 100vw, 50vw"
-                className="object-cover transition-all duration-300"
+                className="object-contain transition-opacity duration-300"
                 unoptimized={isCloudinaryUrl(activeImage)}
               />
               <div className="absolute top-4 left-4 flex flex-col gap-2 z-10">
