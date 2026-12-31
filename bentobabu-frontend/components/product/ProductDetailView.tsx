@@ -250,9 +250,9 @@ export function ProductDetailView({
   };
 
   return (
-    <div className="space-y-12">
+    <div className="space-y-0 lg:space-y-12">
       {/* Top Breadcrumb & Share */}
-      <div className="flex items-center justify-between">
+      <div className="hidden lg:flex items-center justify-between">
         <Link
           href="/menu"
           className="inline-flex items-center gap-2 text-xs font-semibold text-[#354B35] hover:text-[#B99A60] transition-colors"
@@ -300,55 +300,66 @@ export function ProductDetailView({
             </div>
           )}
 
-          {viewMode === "video" && product.video?.secureUrl ? (
-            <div className="relative aspect-4/3 w-full rounded-2xl overflow-hidden bg-black/95 border border-[#E5DFC5] flex items-center justify-center">
-              <video
-                src={product.video.secureUrl}
-                poster={product.video.posterUrl || product.imageUrl}
-                controls
-                playsInline
-                preload="metadata"
-                className="w-full h-full object-contain"
-              >
-                Your browser does not support HTML5 video playback.
-              </video>
-            </div>
-          ) : (
-            <div className={`relative ${activeAspectClass} w-full rounded-2xl overflow-hidden bg-[#EDE8DE] border border-[#E5DFC5]`}>
-              <Image
-                key={activeImage}
-                src={getOptimizedImageUrl(activeImage, "detail")}
-                alt={product.name}
-                fill
-                priority
-                fetchPriority="high"
-                loading="eager"
-                sizes="(max-width: 1024px) 100vw, 50vw"
-                data-image-url={activeImage}
-                onLoad={(e) => {
-                  const loadedUrl = e.currentTarget.dataset.imageUrl;
-                  if (loadedUrl) {
-                    recordImageFrame(
-                      loadedUrl,
-                      e.currentTarget.naturalWidth,
-                      e.currentTarget.naturalHeight
-                    );
-                  }
-                }}
-                className="object-cover object-center transition-opacity duration-300"
-                unoptimized={isCloudinaryUrl(activeImage)}
-              />
-              <div className="absolute top-4 left-4 flex flex-col gap-2 z-10">
-                <DietaryBadge type={product.dietary} />
-                {product.isBestseller && (
-                  <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#B99A60] text-white shadow-sm">
-                    <Flame className="w-3.5 h-3.5" />
-                    Bestseller
-                  </span>
-                )}
+          <div className="relative">
+            {viewMode === "video" && product.video?.secureUrl ? (
+              <div className="relative aspect-4/3 w-full rounded-2xl overflow-hidden bg-black/95 border border-[#E5DFC5] flex items-center justify-center">
+                <video
+                  src={product.video.secureUrl}
+                  poster={product.video.posterUrl || product.imageUrl}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  className="w-full h-full object-contain"
+                >
+                  Your browser does not support HTML5 video playback.
+                </video>
               </div>
+            ) : (
+              <div className={`relative ${activeAspectClass} w-full rounded-2xl overflow-hidden bg-[#EDE8DE] border border-[#E5DFC5]`}>
+                <Image
+                  key={activeImage}
+                  src={getOptimizedImageUrl(activeImage, "detail")}
+                  alt={product.name}
+                  fill
+                  priority
+                  fetchPriority="high"
+                  loading="eager"
+                  sizes="(max-width: 1024px) 100vw, 50vw"
+                  data-image-url={activeImage}
+                  onLoad={(e) => {
+                    const loadedUrl = e.currentTarget.dataset.imageUrl;
+                    if (loadedUrl) {
+                      recordImageFrame(
+                        loadedUrl,
+                        e.currentTarget.naturalWidth,
+                        e.currentTarget.naturalHeight
+                      );
+                    }
+                  }}
+                  className="object-cover object-center transition-opacity duration-300"
+                  unoptimized={isCloudinaryUrl(activeImage)}
+                />
+                <div className="absolute top-4 left-4 flex flex-col gap-2 z-10">
+                  <DietaryBadge type={product.dietary} />
+                  {product.isBestseller && (
+                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#B99A60] text-white shadow-sm">
+                      <Flame className="w-3.5 h-3.5" />
+                      Bestseller
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="absolute top-3 right-3 z-20 lg:hidden">
+              <ProductShareButton
+                productName={product.name}
+                productSlug={product.slug}
+                productDescription={product.description}
+                variant="icon"
+              />
             </div>
-          )}
+          </div>
 
           {/* Thumbnails (for Photos) */}
           {images.length > 1 && (

@@ -116,7 +116,7 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F3EA]">
       <Header />
-      <main className="flex-1 py-10">
+      <main className="flex-1 pt-4 pb-10 lg:py-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <ProductDetailView product={product} relatedProducts={related} />
         </div>
