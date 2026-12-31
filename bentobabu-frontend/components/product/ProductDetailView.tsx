@@ -336,7 +336,9 @@ export function ProductDetailView({
                       );
                     }
                   }}
-                  className="object-cover object-center transition-opacity duration-300"
+                  className={`object-cover object-center transition-opacity duration-300 ${
+                    activeFrame === "portrait" ? "scale-[1.04]" : ""
+                  }`}
                   unoptimized={isCloudinaryUrl(activeImage)}
                 />
                 <div className="absolute top-4 left-4 flex flex-col gap-2 z-10">
