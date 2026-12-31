@@ -155,21 +155,6 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/offers" className="inline-block py-0.5 leading-snug wrap-break-word hover:text-white transition-colors">
-                  Curated Offers
-                </Link>
-              </li>
-              <li>
-                <Link href="/videos" className="inline-block py-0.5 leading-snug wrap-break-word hover:text-white transition-colors">
-                  Videos & Recipes
-                </Link>
-              </li>
-              <li>
-                <Link href="/cart" className="inline-block py-0.5 leading-snug wrap-break-word hover:text-white transition-colors">
-                  Cart & Checkout
-                </Link>
-              </li>
-              <li>
                 <Link href="/account" className="inline-block py-0.5 leading-snug wrap-break-word hover:text-white transition-colors">
                   My Orders & Account
                 </Link>
@@ -177,6 +162,11 @@ export function Footer() {
               <li>
                 <Link href="/support" className="inline-block py-0.5 leading-snug wrap-break-word hover:text-white transition-colors">
                   Customer Support & Help
+                </Link>
+              </li>
+              <li>
+                <Link href="/about" className="inline-block py-0.5 leading-snug wrap-break-word hover:text-white transition-colors">
+                  About Us
                 </Link>
               </li>
               <li>
