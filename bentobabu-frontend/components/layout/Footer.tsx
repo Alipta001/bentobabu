@@ -20,55 +20,55 @@ export function Footer() {
   const brand = useBrandConfig();
   const { data: categories = [] } = useCategories();
   return (
-    <footer className="bg-[#243324] text-[#EDE8DE] pt-16 pb-12 border-t border-[#354B35]">
+    <footer className="bg-[#243324] text-[#EDE8DE] pt-10 pb-8 md:pt-16 md:pb-12 border-t border-[#354B35]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Quality Badges */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-6 pb-12 mb-12 border-b border-[#354B35]/60 text-center">
-          <div className="flex flex-col items-center gap-2">
-            <div className="w-12 h-12 rounded-2xl bg-[#354B35] flex items-center justify-center text-[#B99A60]">
-              <Leaf className="w-6 h-6" />
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-6 pb-8 mb-8 md:gap-6 md:pb-12 md:mb-12 border-b border-[#354B35]/60 text-center">
+          <div className="flex flex-col items-center gap-1.5 md:gap-2">
+            <div className="w-10 h-10 md:w-12 md:h-12 rounded-2xl bg-[#354B35] flex items-center justify-center text-[#B99A60]">
+              <Leaf className="w-5 h-5 md:w-6 md:h-6" />
             </div>
-            <div className="font-semibold text-white text-sm">Farm-Fresh & Clean</div>
-            <div className="text-xs text-[#B5C4B1] max-w-[200px]">
+            <div className="font-semibold text-white text-xs sm:text-sm">Farm-Fresh & Clean</div>
+            <div className="text-[11px] md:text-xs text-[#B5C4B1] max-w-[200px] leading-relaxed">
               Procured daily from certified regional farmers with zero preservatives.
             </div>
           </div>
 
-          <div className="flex flex-col items-center gap-2">
-            <div className="w-12 h-12 rounded-2xl bg-[#354B35] flex items-center justify-center text-[#B99A60]">
-              <Heart className="w-6 h-6" />
+          <div className="flex flex-col items-center gap-1.5 md:gap-2">
+            <div className="w-10 h-10 md:w-12 md:h-12 rounded-2xl bg-[#354B35] flex items-center justify-center text-[#B99A60]">
+              <Heart className="w-5 h-5 md:w-6 md:h-6" />
             </div>
-            <div className="font-semibold text-white text-sm">Nutrition-First Recipes</div>
-            <div className="text-xs text-[#B5C4B1] max-w-[200px]">
+            <div className="font-semibold text-white text-xs sm:text-sm">Nutrition-First Recipes</div>
+            <div className="text-[11px] md:text-xs text-[#B5C4B1] max-w-[200px] leading-relaxed">
               Balanced macronutrients calibrated by certified clinical nutritionists.
             </div>
           </div>
 
-          <div className="flex flex-col items-center gap-2">
-            <div className="w-12 h-12 rounded-2xl bg-[#354B35] flex items-center justify-center text-[#B99A60]">
-              <ShieldCheck className="w-6 h-6" />
+          <div className="flex flex-col items-center gap-1.5 md:gap-2">
+            <div className="w-10 h-10 md:w-12 md:h-12 rounded-2xl bg-[#354B35] flex items-center justify-center text-[#B99A60]">
+              <ShieldCheck className="w-5 h-5 md:w-6 md:h-6" />
             </div>
-            <div className="font-semibold text-white text-sm">Gourmet Hygiene</div>
-            <div className="text-xs text-[#B5C4B1] max-w-[200px]">
+            <div className="font-semibold text-white text-xs sm:text-sm">Gourmet Hygiene</div>
+            <div className="text-[11px] md:text-xs text-[#B5C4B1] max-w-[200px] leading-relaxed">
               FSSAI compliant sterile kitchen with daily hygiene audits.
             </div>
           </div>
 
-          <div className="flex flex-col items-center gap-2">
-            <div className="w-12 h-12 rounded-2xl bg-[#354B35] flex items-center justify-center text-[#B99A60]">
-              <Clock className="w-6 h-6" />
+          <div className="flex flex-col items-center gap-1.5 md:gap-2">
+            <div className="w-10 h-10 md:w-12 md:h-12 rounded-2xl bg-[#354B35] flex items-center justify-center text-[#B99A60]">
+              <Clock className="w-5 h-5 md:w-6 md:h-6" />
             </div>
-            <div className="font-semibold text-white text-sm">Freshly Prepared Meals</div>
-            <div className="text-xs text-[#B5C4B1] max-w-[200px]">
+            <div className="font-semibold text-white text-xs sm:text-sm">Freshly Prepared Meals</div>
+            <div className="text-[11px] md:text-xs text-[#B5C4B1] max-w-[200px] leading-relaxed">
               Wholesome meals prepared daily with care in our local kitchen.
             </div>
           </div>
         </div>
 
         {/* Main Links Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 pb-12 border-b border-[#354B35]/60">
+        <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-5 gap-x-6 gap-y-8 md:gap-10 pb-8 md:pb-12 border-b border-[#354B35]/60">
           {/* Brand Info */}
-          <div className="lg:col-span-2 space-y-4">
+          <div className="col-span-2 lg:col-span-2 flex flex-col items-center text-center md:items-start md:text-left space-y-3.5 md:space-y-4">
             <Link
               href="/"
               className="inline-flex items-center group py-1"
@@ -84,10 +84,13 @@ export function Footer() {
                 />
               </div>
             </Link>
+            <p className="text-xs font-semibold tracking-wide text-[#DFC89B]">
+              Good Food. Better Living.
+            </p>
             <p className="text-xs leading-relaxed text-[#B5C4B1] max-w-sm">
               {brand.description}
             </p>
-            <div className="flex items-center gap-3 pt-2 text-[#B99A60]">
+            <div className="flex items-center justify-center md:justify-start gap-3 pt-1 md:pt-2 text-[#B99A60]">
               <a
                 href={brand.social.instagram}
                 target="_blank"
@@ -136,48 +139,48 @@ export function Footer() {
           </div>
 
           {/* Quick Links */}
-          <div className="space-y-3">
+          <div className="col-span-1 space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#DFC89B]">
               Explore
             </h3>
-            <ul className="space-y-2 text-xs text-[#EDE8DE]/80">
+            <ul className="space-y-2.5 md:space-y-2 text-xs text-[#EDE8DE]/80">
               <li>
-                <Link href="/" className="hover:text-white transition-colors">
+                <Link href="/" className="inline-block py-0.5 leading-snug wrap-break-word hover:text-white transition-colors">
                   Home
                 </Link>
               </li>
               <li>
-                <Link href="/menu" className="hover:text-white transition-colors">
+                <Link href="/menu" className="inline-block py-0.5 leading-snug wrap-break-word hover:text-white transition-colors">
                   Full Menu
                 </Link>
               </li>
               <li>
-                <Link href="/offers" className="hover:text-white transition-colors">
+                <Link href="/offers" className="inline-block py-0.5 leading-snug wrap-break-word hover:text-white transition-colors">
                   Curated Offers
                 </Link>
               </li>
               <li>
-                <Link href="/videos" className="hover:text-white transition-colors">
+                <Link href="/videos" className="inline-block py-0.5 leading-snug wrap-break-word hover:text-white transition-colors">
                   Videos & Recipes
                 </Link>
               </li>
               <li>
-                <Link href="/cart" className="hover:text-white transition-colors">
+                <Link href="/cart" className="inline-block py-0.5 leading-snug wrap-break-word hover:text-white transition-colors">
                   Cart & Checkout
                 </Link>
               </li>
               <li>
-                <Link href="/account" className="hover:text-white transition-colors">
+                <Link href="/account" className="inline-block py-0.5 leading-snug wrap-break-word hover:text-white transition-colors">
                   My Orders & Account
                 </Link>
               </li>
               <li>
-                <Link href="/support" className="hover:text-white transition-colors">
+                <Link href="/support" className="inline-block py-0.5 leading-snug wrap-break-word hover:text-white transition-colors">
                   Customer Support & Help
                 </Link>
               </li>
               <li>
-                <Link href="/#why-choose-us" className="hover:text-white transition-colors">
+                <Link href="/#why-choose-us" className="inline-block py-0.5 leading-snug wrap-break-word hover:text-white transition-colors">
                   Our Philosophy
                 </Link>
               </li>
@@ -185,17 +188,17 @@ export function Footer() {
           </div>
 
           {/* Target Collections */}
-          <div className="space-y-3">
+          <div className="col-span-1 space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#DFC89B]">
               Collections
             </h3>
-            <ul className="space-y-2 text-xs text-[#EDE8DE]/80">
+            <ul className="space-y-2.5 md:space-y-2 text-xs text-[#EDE8DE]/80">
               {categories.length > 0 ? (
                 categories.slice(0, 5).map((c) => (
                   <li key={c.id || c.slug}>
                     <Link
                       href={`/categories/${c.slug}`}
-                      className="hover:text-white transition-colors"
+                      className="inline-block py-0.5 leading-snug wrap-break-word hover:text-white transition-colors"
                     >
                       {c.name}
                     </Link>
@@ -203,7 +206,7 @@ export function Footer() {
                 ))
               ) : (
                 <li>
-                  <Link href="/menu" className="hover:text-white transition-colors">
+                  <Link href="/menu" className="inline-block py-0.5 leading-snug wrap-break-word hover:text-white transition-colors">
                     Explore Menu
                   </Link>
                 </li>
@@ -212,16 +215,16 @@ export function Footer() {
           </div>
 
           {/* Contact Details */}
-          <div className="space-y-3">
+          <div className="col-span-2 md:col-span-1 space-y-3 bg-[#2B432B]/45 md:bg-transparent rounded-2xl p-4 md:p-0 border border-[#354B35]/60 md:border-0">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#DFC89B]">
               Kitchen & Contact
             </h3>
             <ul className="space-y-2.5 text-xs text-[#EDE8DE]/80">
-              <li className="flex items-start gap-2">
+              <li className="flex items-start gap-2.5 md:gap-2">
                 <MapPin className="w-4 h-4 text-[#B99A60] shrink-0 mt-0.5" />
-                <span>{brand.contact.address}</span>
+                <span className="leading-relaxed wrap-break-word">{brand.contact.address}</span>
               </li>
-              <li className="flex items-center gap-2">
+              <li className="flex items-center gap-2.5 md:gap-2">
                 <Phone className="w-4 h-4 text-[#B99A60] shrink-0" />
                 <a
                   href={`tel:${brand.contact.phone.replace(/[^0-9+]/g, "")}`}
@@ -230,29 +233,29 @@ export function Footer() {
                   {brand.contact.phone}
                 </a>
               </li>
-              <li className="flex items-center gap-2">
+              <li className="flex items-center gap-2.5 md:gap-2">
                 <Mail className="w-4 h-4 text-[#B99A60] shrink-0" />
                 <a
                   href={`mailto:${brand.contact.email}`}
-                  className="hover:text-white transition-colors"
+                  className="wrap-break-word hover:text-white transition-colors"
                 >
                   {brand.contact.email}
                 </a>
               </li>
-              <li className="flex items-center gap-2">
+              <li className="flex items-center gap-2.5 md:gap-2">
                 <Clock className="w-4 h-4 text-[#B99A60] shrink-0" />
-                <span>{brand.contact.operatingHours}</span>
+                <span className="leading-relaxed">{brand.contact.operatingHours}</span>
               </li>
             </ul>
           </div>
         </div>
 
         {/* Bottom Bar */}
-        <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-[#8A9A86] gap-4">
+        <div className="pt-6 md:pt-8 flex flex-col sm:flex-row items-center justify-between text-center sm:text-left text-[11px] sm:text-xs text-[#8A9A86] gap-3 sm:gap-4">
           <div>
             &copy; {new Date().getFullYear()} {brand.name}. All rights reserved.
           </div>
-          <div className="flex flex-wrap items-center gap-6">
+          <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-4 gap-y-2 md:gap-6">
             <span>Privacy Policy</span>
             <Link
               href="/google-privacy-policy"
