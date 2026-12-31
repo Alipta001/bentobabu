@@ -139,7 +139,7 @@ export function Footer() {
           </div>
 
           {/* Quick Links */}
-          <div className="col-span-1 space-y-3">
+          <div className="col-span-1 space-y-3 text-center md:text-left">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#DFC89B]">
               Explore
             </h3>
@@ -188,7 +188,7 @@ export function Footer() {
           </div>
 
           {/* Target Collections */}
-          <div className="col-span-1 space-y-3">
+          <div className="col-span-1 space-y-3 text-center md:text-left">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#DFC89B]">
               Collections
             </h3>
