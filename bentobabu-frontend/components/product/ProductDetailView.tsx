@@ -89,12 +89,51 @@ export function ProductDetailView({
   const [activeImage, setActiveImage] = useState(
     images[0] || product.imageUrl || ""
   );
+  const [imageFrameByUrl, setImageFrameByUrl] = useState<
+    Record<string, "portrait" | "square" | "landscape" | "wide">
+  >({});
+  const [lastKnownFrame, setLastKnownFrame] = useState<
+    "portrait" | "square" | "landscape" | "wide"
+  >("landscape");
 
   useEffect(() => {
     if (images.length > 0 && (!activeImage || !images.includes(activeImage))) {
       setActiveImage(images[0]);
     }
   }, [images, activeImage]);
+
+  useEffect(() => {
+    const knownFrame = imageFrameByUrl[activeImage];
+    if (knownFrame && knownFrame !== lastKnownFrame) {
+      setLastKnownFrame(knownFrame);
+    }
+  }, [activeImage, imageFrameByUrl, lastKnownFrame]);
+
+  const recordImageFrame = (url: string, naturalWidth: number, naturalHeight: number) => {
+    if (!url || !naturalWidth || !naturalHeight) return;
+    const ratio = naturalWidth / naturalHeight;
+    const nextFrame: "portrait" | "square" | "landscape" | "wide" =
+      ratio < 0.9
+        ? "portrait"
+        : ratio <= 1.15
+          ? "square"
+          : ratio > 1.55
+            ? "wide"
+            : "landscape";
+    setImageFrameByUrl((prev) =>
+      prev[url] === nextFrame ? prev : { ...prev, [url]: nextFrame }
+    );
+  };
+
+  const activeFrame = imageFrameByUrl[activeImage] ?? lastKnownFrame;
+  const activeAspectClass =
+    activeFrame === "portrait"
+      ? "aspect-[4/5]"
+      : activeFrame === "square"
+        ? "aspect-square"
+        : activeFrame === "wide"
+          ? "aspect-[16/10]"
+          : "aspect-4/3";
 
   const [viewMode, setViewMode] = useState<"photo" | "video">("photo");
   const [quantity, setQuantity] = useState(1);
@@ -275,8 +314,9 @@ export function ProductDetailView({
               </video>
             </div>
           ) : (
-            <div className="relative aspect-4/3 w-full rounded-2xl overflow-hidden bg-[#EDE8DE] border border-[#E5DFC5]">
+            <div className={`relative ${activeAspectClass} w-full rounded-2xl overflow-hidden bg-[#EDE8DE] border border-[#E5DFC5]`}>
               <Image
+                key={activeImage}
                 src={getOptimizedImageUrl(activeImage, "detail")}
                 alt={product.name}
                 fill
@@ -284,7 +324,18 @@ export function ProductDetailView({
                 fetchPriority="high"
                 loading="eager"
                 sizes="(max-width: 1024px) 100vw, 50vw"
-                className="object-contain transition-opacity duration-300"
+                data-image-url={activeImage}
+                onLoad={(e) => {
+                  const loadedUrl = e.currentTarget.dataset.imageUrl;
+                  if (loadedUrl) {
+                    recordImageFrame(
+                      loadedUrl,
+                      e.currentTarget.naturalWidth,
+                      e.currentTarget.naturalHeight
+                    );
+                  }
+                }}
+                className="object-cover object-center transition-opacity duration-300"
                 unoptimized={isCloudinaryUrl(activeImage)}
               />
               <div className="absolute top-4 left-4 flex flex-col gap-2 z-10">
@@ -320,6 +371,13 @@ export function ProductDetailView({
                     alt=""
                     fill
                     sizes="80px"
+                    onLoad={(e) =>
+                      recordImageFrame(
+                        img,
+                        e.currentTarget.naturalWidth,
+                        e.currentTarget.naturalHeight
+                      )
+                    }
                     className="object-cover"
                     unoptimized={isCloudinaryUrl(img)}
                   />
