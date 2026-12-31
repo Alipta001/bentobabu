@@ -82,6 +82,23 @@ const normalizeMetaCatalogId = (rawValue) => {
   return { provided: true, value: trimmed };
 };
 
+const normalizeProfitPerUnit = (rawValue) => {
+  if (rawValue === undefined) {
+    return { provided: false, value: null };
+  }
+  if (rawValue === null || (typeof rawValue === 'string' && rawValue.trim() === '')) {
+    return { provided: true, value: null };
+  }
+  if (typeof rawValue !== 'number' && typeof rawValue !== 'string') {
+    throw new Error('profitPerUnit must be a valid non-negative number');
+  }
+  const num = Number(rawValue);
+  if (!Number.isFinite(num) || num < 0) {
+    throw new Error('profitPerUnit must be a valid non-negative number');
+  }
+  return { provided: true, value: Math.round(num * 100) / 100 };
+};
+
 const validateAndNormalizeVariants = (hasVariants, variantLabel, rawVariants, existingVariants = []) => {
   const isEnabled = Boolean(hasVariants);
   if (!isEnabled) {
@@ -136,12 +153,20 @@ const validateAndNormalizeVariants = (hasVariants, variantLabel, rawVariants, ex
       ? existingMatch.metaCatalogId
       : '';
 
+    const parsedVariantProfit = normalizeProfitPerUnit(v.profitPerUnit);
+    const resolvedVariantProfit = parsedVariantProfit.provided
+      ? parsedVariantProfit.value
+      : typeof existingMatch?.profitPerUnit === 'number' && Number.isFinite(existingMatch.profitPerUnit)
+      ? existingMatch.profitPerUnit
+      : null;
+
     const variantDoc = {
       name,
       price,
       isAvailable,
       sortOrder,
       metaCatalogId: resolvedMetaCatalogId,
+      profitPerUnit: resolvedVariantProfit,
     };
 
     if (v._id && mongoose.Types.ObjectId.isValid(v._id)) {
@@ -855,6 +880,7 @@ class ProductController {
         variantLabel,
         variants,
         metaCatalogId,
+        profitPerUnit,
       } = req.body;
 
       if (!name || typeof name !== 'string' || !name.trim()) {
@@ -1002,11 +1028,13 @@ class ProductController {
 
       let normalizedPortionSize = '';
       let parsedMetaCatalogId;
+      let parsedProfitPerUnit;
       try {
         normalizedPortionSize = normalizePortionSize(
           portionSize !== undefined ? portionSize : req.body.servingSize
         );
         parsedMetaCatalogId = normalizeMetaCatalogId(metaCatalogId);
+        parsedProfitPerUnit = normalizeProfitPerUnit(profitPerUnit);
       } catch (err) {
         return res.status(400).json({
           success: false,
@@ -1050,6 +1078,7 @@ class ProductController {
         variantLabel: normalizedVariantsData.variantLabel,
         variants: normalizedVariantsData.variants,
         metaCatalogId: parsedMetaCatalogId.provided ? parsedMetaCatalogId.value : '',
+        profitPerUnit: parsedProfitPerUnit.provided ? parsedProfitPerUnit.value : null,
         displayOrder: nextDisplayOrder,
       });
 
@@ -1208,6 +1237,7 @@ class ProductController {
         variantLabel,
         variants,
         metaCatalogId,
+        profitPerUnit,
       } = req.body;
 
       if (metaCatalogId !== undefined) {
@@ -1215,6 +1245,17 @@ class ProductController {
           const parsedMetaCatalogId = normalizeMetaCatalogId(metaCatalogId);
           if (parsedMetaCatalogId.provided) {
             product.metaCatalogId = parsedMetaCatalogId.value;
+          }
+        } catch (err) {
+          return res.status(400).json({ success: false, message: err.message });
+        }
+      }
+
+      if (profitPerUnit !== undefined) {
+        try {
+          const parsedProfitPerUnit = normalizeProfitPerUnit(profitPerUnit);
+          if (parsedProfitPerUnit.provided) {
+            product.profitPerUnit = parsedProfitPerUnit.value;
           }
         } catch (err) {
           return res.status(400).json({ success: false, message: err.message });

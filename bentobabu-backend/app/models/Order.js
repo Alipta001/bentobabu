@@ -50,6 +50,16 @@ const orderItemSnapshotSchema = new mongoose.Schema(
       trim: true,
       maxlength: [200, 'Special instructions cannot exceed 200 characters'],
     },
+    profitPerUnit: {
+      type: Number,
+      min: [0, 'Profit per unit cannot be negative'],
+      default: 0,
+    },
+    totalProfit: {
+      type: Number,
+      min: [0, 'Total profit cannot be negative'],
+      default: 0,
+    },
   },
   { _id: false }
 );
@@ -415,6 +425,16 @@ const orderSchema = new mongoose.Schema(
       slotRestored: { type: Boolean, default: false },
       couponRestored: { type: Boolean, default: false },
       offerRestored: { type: Boolean, default: false },
+    },
+    deliveredAt: {
+      type: Date,
+      default: null,
+      index: true,
+    },
+    totalProfit: {
+      type: Number,
+      min: [0, 'Total profit cannot be negative'],
+      default: 0,
     },
     deliveryOTP: {
       type: String,

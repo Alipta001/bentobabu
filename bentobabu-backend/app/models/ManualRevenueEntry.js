@@ -92,6 +92,34 @@ const manualRevenueEntrySchema = new mongoose.Schema(
       default: '',
       maxlength: [500, 'Notes cannot exceed 500 characters'],
     },
+    items: {
+      type: [
+        new mongoose.Schema(
+          {
+            product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
+            productName: { type: String, required: true, trim: true },
+            variantId: { type: mongoose.Schema.Types.ObjectId, default: null },
+            variantName: { type: String, default: null, trim: true },
+            quantity: {
+              type: Number,
+              required: true,
+              min: [1, 'Item quantity must be at least 1'],
+              validate: { validator: Number.isInteger, message: 'Item quantity must be an integer' },
+            },
+            unitPrice: { type: Number, required: true, min: [0, 'Unit price cannot be negative'] },
+            profitPerUnit: { type: Number, required: true, min: [0, 'Profit per unit cannot be negative'], default: 0 },
+            totalProfit: { type: Number, required: true, min: [0, 'Total profit cannot be negative'], default: 0 },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
+    totalProfit: {
+      type: Number,
+      min: [0, 'Total profit cannot be negative'],
+      default: 0,
+    },
     status: {
       type: String,
       enum: ['ACTIVE', 'VOIDED'],

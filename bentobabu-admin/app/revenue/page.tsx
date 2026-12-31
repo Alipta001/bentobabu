@@ -28,9 +28,12 @@ import {
   useCreateManualRevenue,
   useCorrectManualRevenue,
   useVoidManualRevenue,
+  useDashboardProfit,
+  useAdminProducts,
 } from "@/hooks/useAdminQueries";
 import {
   ManualRevenueEntry,
+  ManualRevenueItemInput,
   ManualRevenuePaymentMethod,
   ManualRevenueStatus,
 } from "@/types";
@@ -63,6 +66,8 @@ function toLocalDateTimeInputValue(isoOrDate?: string): string {
 export default function RevenuePage() {
   const { data: summary, isLoading: isSummaryLoading } = useRevenueSummary();
   const { data: analytics } = useRevenueAnalytics();
+  const { data: profitData, isLoading: isProfitLoading } = useDashboardProfit({ period: "30d" });
+  const { data: adminProducts = [] } = useAdminProducts();
   const { data: orders = [] } = useAdminOrders();
   const [selectedRange, setSelectedRange] = useState<"all" | "month" | "today">("all");
 
@@ -103,6 +108,8 @@ export default function RevenuePage() {
   const [formCustomerPhone, setFormCustomerPhone] = useState("");
   const [formNotes, setFormNotes] = useState("");
   const [formReason, setFormReason] = useState("");
+  const [formItems, setFormItems] = useState<ManualRevenueItemInput[]>([]);
+  const [formItemsDirty, setFormItemsDirty] = useState(false);
 
   // Void Modal state
   const [voidTarget, setVoidTarget] = useState<ManualRevenueEntry | null>(null);
@@ -120,6 +127,8 @@ export default function RevenuePage() {
     setFormCustomerPhone("");
     setFormNotes("");
     setFormReason("");
+    setFormItems([]);
+    setFormItemsDirty(false);
     setManualModalOpen(true);
   };
 
@@ -135,6 +144,16 @@ export default function RevenuePage() {
     setFormCustomerPhone(entry.customerPhone || "");
     setFormNotes(entry.notes || "");
     setFormReason("");
+    setFormItems(
+      Array.isArray(entry.items)
+        ? entry.items.map((it) => ({
+            product: it.product,
+            variantId: it.variantId || null,
+            quantity: it.quantity,
+          }))
+        : []
+    );
+    setFormItemsDirty(false);
     setManualModalOpen(true);
   };
 
@@ -172,6 +191,7 @@ export default function RevenuePage() {
             customerName: formCustomerName.trim(),
             customerPhone: formCustomerPhone.trim(),
             notes: formNotes.trim(),
+            ...(formItemsDirty ? { items: formItems } : {}),
             reason: formReason.trim(),
           },
         });
@@ -186,6 +206,7 @@ export default function RevenuePage() {
           customerName: formCustomerName.trim() || undefined,
           customerPhone: formCustomerPhone.trim() || undefined,
           notes: formNotes.trim() || undefined,
+          ...(formItems.length > 0 ? { items: formItems } : {}),
           idempotencyKey: pendingIdempotencyKey || generateIdempotencyKey(),
         });
         if (result.duplicate) {
@@ -579,6 +600,97 @@ export default function RevenuePage() {
                 {summary?.refundedCount || 0} Orders
               </div>
             </div>
+          </div>
+        </div>
+
+        {/* Product Profit Analytics (Last 30 Days) */}
+        <div className="bg-white rounded-2xl border border-[#E5DFD3] shadow-xs overflow-hidden">
+          <div className="p-6 border-b border-[#E5DFD3] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+              <h2 className="font-serif text-lg font-bold text-[#1E2B1E] flex items-center gap-2">
+                <TrendingUp className="w-5 h-5 text-emerald-700" />
+                <span>Product Profit Analytics (Last 30 Days)</span>
+              </h2>
+              <p className="text-xs text-[#354B35]/75 mt-1">
+                {profitData?.accountingScopeNote ||
+                  "Item-level gross profit from delivered online orders and product-attributed offline sales. Excludes free promotional items and order-level partial refund deductions."}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 text-xs">
+              <span className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold">
+                Total Profit: ₹{(profitData?.summary.totalProfit ?? 0).toLocaleString("en-IN")}
+              </span>
+              <span className="px-3 py-1.5 rounded-xl bg-[#F7F3EA] border border-[#E5DFD3] text-[#1E2B1E] font-semibold">
+                Online ({profitData?.summary.deliveredOrdersCount ?? 0} delivered): ₹
+                {(profitData?.summary.onlineProfit ?? 0).toLocaleString("en-IN")}
+              </span>
+              <span className="px-3 py-1.5 rounded-xl bg-[#F7F3EA] border border-[#E5DFD3] text-[#1E2B1E] font-semibold">
+                Offline ({profitData?.summary.attributedOfflineSalesCount ?? 0} attributed): ₹
+                {(profitData?.summary.offlineProfit ?? 0).toLocaleString("en-IN")}
+              </span>
+            </div>
+          </div>
+
+          {(profitData?.summary.partialRefunds.orderCount ?? 0) > 0 ||
+          (profitData?.summary.unattributedOfflineSalesCount ?? 0) > 0 ? (
+            <div className="px-6 py-2.5 bg-amber-50/70 border-b border-amber-200/60 text-[11px] text-amber-900 flex flex-wrap gap-4">
+              {(profitData?.summary.partialRefunds.orderCount ?? 0) > 0 && (
+                <span>
+                  Partial refunds in period: {profitData?.summary.partialRefunds.orderCount} order(s) (₹
+                  {(profitData?.summary.partialRefunds.totalRefundAmount ?? 0).toLocaleString("en-IN")} — order-level, not deducted per item).
+                </span>
+              )}
+              {(profitData?.summary.unattributedOfflineSalesCount ?? 0) > 0 && (
+                <span>
+                  Lump-sum offline entries without product attribution: {profitData?.summary.unattributedOfflineSalesCount}.
+                </span>
+              )}
+            </div>
+          ) : null}
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-[#F7F3EA]/70 border-b border-[#E5DFD3] text-[#354B35] font-semibold">
+                  <th className="py-3 px-4">Product</th>
+                  <th className="py-3 px-4">Variant</th>
+                  <th className="py-3 px-4 text-right">Online Qty</th>
+                  <th className="py-3 px-4 text-right">Offline Qty</th>
+                  <th className="py-3 px-4 text-right">Total Qty</th>
+                  <th className="py-3 px-4 text-right">Avg Profit / Unit</th>
+                  <th className="py-3 px-4 text-right">Total Profit</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E5DFD3]/60">
+                {isProfitLoading ? (
+                  <tr>
+                    <td colSpan={7} className="py-6 text-center text-[#354B35]/60">
+                      Loading profit analytics...
+                    </td>
+                  </tr>
+                ) : !profitData?.products.length ? (
+                  <tr>
+                    <td colSpan={7} className="py-6 text-center text-[#354B35]/60">
+                      No product-level profit recorded in this period yet. Set Profit Per Unit on products to begin tracking.
+                    </td>
+                  </tr>
+                ) : (
+                  profitData.products.map((row, idx) => (
+                    <tr key={`${row.productId || "p"}-${row.variantId || idx}`} className="hover:bg-[#F7F3EA]/40">
+                      <td className="py-3 px-4 font-semibold text-[#1E2B1E]">{row.productName}</td>
+                      <td className="py-3 px-4 text-[#354B35]/80">{row.variantName || "—"}</td>
+                      <td className="py-3 px-4 text-right">{row.onlineQuantity}</td>
+                      <td className="py-3 px-4 text-right">{row.offlineQuantity}</td>
+                      <td className="py-3 px-4 text-right font-semibold">{row.totalQuantity}</td>
+                      <td className="py-3 px-4 text-right">₹{row.avgProfitPerUnit.toLocaleString("en-IN")}</td>
+                      <td className="py-3 px-4 text-right font-bold text-emerald-800">
+                        ₹{row.totalProfit.toLocaleString("en-IN")}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
 
@@ -1014,6 +1126,127 @@ export default function RevenuePage() {
                     className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5DFD3] bg-[#F7F3EA]/40 text-[#1E2B1E]"
                   />
                 </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block font-semibold text-[#354B35]">
+                    Sold Products (Optional — for Profit Tracking)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const firstProd = adminProducts[0];
+                      if (!firstProd) return;
+                      const firstVar =
+                        firstProd.hasVariants && firstProd.variants?.length
+                          ? firstProd.variants[0]
+                          : null;
+                      setFormItems([
+                        ...formItems,
+                        {
+                          product: firstProd.id,
+                          variantId: firstVar ? firstVar.id || firstVar._id || null : null,
+                          quantity: 1,
+                        },
+                      ]);
+                      setFormItemsDirty(true);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-[#F7F3EA] border border-[#E5DFD3] text-[#1E2B1E] font-semibold hover:bg-[#EFE8D8] cursor-pointer"
+                  >
+                    + Add Product
+                  </button>
+                </div>
+
+                {formItems.length > 0 && (
+                  <div className="space-y-2 p-3 rounded-xl bg-[#F7F3EA]/60 border border-[#E5DFD3]">
+                    {formItems.map((row, idx) => {
+                      const selectedProd = adminProducts.find((p) => p.id === row.product);
+                      const variants =
+                        selectedProd?.hasVariants && Array.isArray(selectedProd.variants)
+                          ? selectedProd.variants
+                          : [];
+                      return (
+                        <div key={idx} className="flex flex-wrap items-center gap-2">
+                          <select
+                            value={row.product}
+                            onChange={(e) => {
+                              const nextProd = adminProducts.find((p) => p.id === e.target.value);
+                              const nextVar =
+                                nextProd?.hasVariants && nextProd.variants?.length
+                                  ? nextProd.variants[0]
+                                  : null;
+                              const next = [...formItems];
+                              next[idx] = {
+                                ...next[idx],
+                                product: e.target.value,
+                                variantId: nextVar ? nextVar.id || nextVar._id || null : null,
+                              };
+                              setFormItems(next);
+                              setFormItemsDirty(true);
+                            }}
+                            className="flex-1 min-w-[140px] px-2.5 py-1.5 rounded-lg border border-[#E5DFD3] bg-white text-[#1E2B1E]"
+                          >
+                            {adminProducts.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name}
+                              </option>
+                            ))}
+                          </select>
+
+                          {variants.length > 0 && (
+                            <select
+                              value={row.variantId || ""}
+                              onChange={(e) => {
+                                const next = [...formItems];
+                                next[idx] = { ...next[idx], variantId: e.target.value || null };
+                                setFormItems(next);
+                                setFormItemsDirty(true);
+                              }}
+                              className="w-32 px-2 py-1.5 rounded-lg border border-[#E5DFD3] bg-white text-[#1E2B1E]"
+                            >
+                              {variants.map((v) => {
+                                const vid = v.id || v._id || "";
+                                return (
+                                  <option key={vid} value={vid}>
+                                    {v.name}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          )}
+
+                          <input
+                            type="number"
+                            min={1}
+                            step={1}
+                            value={row.quantity}
+                            onChange={(e) => {
+                              const qty = Math.max(1, Math.floor(Number(e.target.value) || 1));
+                              const next = [...formItems];
+                              next[idx] = { ...next[idx], quantity: qty };
+                              setFormItems(next);
+                              setFormItemsDirty(true);
+                            }}
+                            className="w-16 px-2 py-1.5 rounded-lg border border-[#E5DFD3] bg-white text-[#1E2B1E] text-center"
+                          />
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFormItems(formItems.filter((_, i) => i !== idx));
+                              setFormItemsDirty(true);
+                            }}
+                            className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                            aria-label="Remove product item"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               <div>

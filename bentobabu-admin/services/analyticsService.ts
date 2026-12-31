@@ -12,6 +12,7 @@ import {
   DashboardPaymentsResponse,
   DashboardDeliveryResponse,
   DashboardPeakHoursResponse,
+  DashboardProfitResponse,
 } from "@/types";
 
 export interface AnalyticsFilterParams {
@@ -140,6 +141,17 @@ export const analyticsService = {
       success: boolean;
       data: DashboardPeakHoursResponse;
     }>(ADMIN_API_ENDPOINTS.DASHBOARD.PEAK_HOURS, { params });
+    return res.data.data;
+  },
+
+  /**
+   * Item-level gross profit analytics across completed online orders and attributed offline sales
+   */
+  async getProfit(params?: AnalyticsFilterParams): Promise<DashboardProfitResponse> {
+    const res = await adminApiClient.get<{
+      success: boolean;
+      data: DashboardProfitResponse;
+    }>(ADMIN_API_ENDPOINTS.DASHBOARD.PROFIT, { params });
     return res.data.data;
   },
 

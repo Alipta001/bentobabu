@@ -1535,6 +1535,264 @@ class AdminDashboardController {
       next(error);
     }
   }
+
+  /**
+   * GET /api/v1/admin/dashboard/profit
+   * Item-level gross profit analytics across completed (DELIVERED) online orders
+   * and product-attributed ACTIVE offline sales.
+   * Note: Excludes free promotional items and order-level partial refund deductions.
+   */
+  static async getProfit(req, res, next) {
+    try {
+      const { startDate, endDate, period } = AdminDashboardController.parseDateRange(req.query);
+      const CACHE_KEY = `cache:admin:dashboard:profit:${period}:${startDate.getTime()}:${endDate.getTime()}`;
+
+      const cached = await redisGet(CACHE_KEY);
+      if (cached) {
+        return res.status(200).json(cached);
+      }
+
+      const deliveredOrderMatch = {
+        orderStatus: 'DELIVERED',
+        paymentStatus: { $ne: 'REFUNDED' },
+        $nor: [
+          {
+            'paymentDetails.refundStatus': 'PROCESSED',
+            $or: [
+              { 'paymentDetails.refundAmount': null },
+              { $expr: { $gte: ['$paymentDetails.refundAmount', '$grandTotal'] } },
+            ],
+          },
+        ],
+      };
+
+      const effectiveDeliveredAtExpr = {
+        $ifNull: [
+          '$deliveredAt',
+          {
+            $ifNull: [
+              {
+                $let: {
+                  vars: {
+                    deliveredHistory: {
+                      $filter: {
+                        input: { $ifNull: ['$statusHistory', []] },
+                        as: 'h',
+                        cond: { $eq: ['$$h.status', 'DELIVERED'] },
+                      },
+                    },
+                  },
+                  in: { $arrayElemAt: ['$$deliveredHistory.changedAt', -1] },
+                },
+              },
+              '$createdAt',
+            ],
+          },
+        ],
+      };
+
+      const [onlineOrderSummaryAgg, onlineProductAgg, offlineSummaryAgg, offlineProductAgg] = await Promise.all([
+        Order.aggregate([
+          { $match: deliveredOrderMatch },
+          { $addFields: { effectiveDeliveredAt: effectiveDeliveredAtExpr } },
+          { $match: { effectiveDeliveredAt: { $gte: startDate, $lte: endDate } } },
+          {
+            $group: {
+              _id: null,
+              deliveredOrdersCount: { $sum: 1 },
+              partialRefundOrderCount: {
+                $sum: {
+                  $cond: [
+                    {
+                      $and: [
+                        { $eq: ['$paymentDetails.refundStatus', 'PROCESSED'] },
+                        { $gt: ['$paymentDetails.refundAmount', 0] },
+                        { $lt: ['$paymentDetails.refundAmount', '$grandTotal'] },
+                      ],
+                    },
+                    1,
+                    0,
+                  ],
+                },
+              },
+              partialRefundTotalAmount: {
+                $sum: {
+                  $cond: [
+                    {
+                      $and: [
+                        { $eq: ['$paymentDetails.refundStatus', 'PROCESSED'] },
+                        { $gt: ['$paymentDetails.refundAmount', 0] },
+                        { $lt: ['$paymentDetails.refundAmount', '$grandTotal'] },
+                      ],
+                    },
+                    '$paymentDetails.refundAmount',
+                    0,
+                  ],
+                },
+              },
+            },
+          },
+        ]),
+        Order.aggregate([
+          { $match: deliveredOrderMatch },
+          { $addFields: { effectiveDeliveredAt: effectiveDeliveredAtExpr } },
+          { $match: { effectiveDeliveredAt: { $gte: startDate, $lte: endDate } } },
+          { $unwind: '$items' },
+          {
+            $group: {
+              _id: {
+                productId: '$items.product',
+                variantId: { $ifNull: ['$items.variantId', null] },
+              },
+              productName: { $first: '$items.productName' },
+              variantName: { $first: { $ifNull: ['$items.variantName', ''] } },
+              onlineQuantity: { $sum: { $ifNull: ['$items.quantity', 0] } },
+              onlineProfit: { $sum: { $ifNull: ['$items.totalProfit', 0] } },
+            },
+          },
+        ]),
+        ManualRevenueEntry.aggregate([
+          {
+            $match: {
+              status: 'ACTIVE',
+              saleDate: { $gte: startDate, $lte: endDate },
+            },
+          },
+          {
+            $group: {
+              _id: null,
+              attributedOfflineSalesCount: {
+                $sum: {
+                  $cond: [{ $gt: [{ $size: { $ifNull: ['$items', []] } }, 0] }, 1, 0],
+                },
+              },
+              unattributedOfflineSalesCount: {
+                $sum: {
+                  $cond: [{ $eq: [{ $size: { $ifNull: ['$items', []] } }, 0] }, 1, 0],
+                },
+              },
+            },
+          },
+        ]),
+        ManualRevenueEntry.aggregate([
+          {
+            $match: {
+              status: 'ACTIVE',
+              saleDate: { $gte: startDate, $lte: endDate },
+              'items.0': { $exists: true },
+            },
+          },
+          { $unwind: '$items' },
+          {
+            $group: {
+              _id: {
+                productId: '$items.product',
+                variantId: { $ifNull: ['$items.variantId', null] },
+              },
+              productName: { $first: '$items.productName' },
+              variantName: { $first: { $ifNull: ['$items.variantName', ''] } },
+              offlineQuantity: { $sum: { $ifNull: ['$items.quantity', 0] } },
+              offlineProfit: { $sum: { $ifNull: ['$items.totalProfit', 0] } },
+            },
+          },
+        ]),
+      ]);
+
+      const roundCurrency = (val) => Math.round((Number(val) || 0) * 100) / 100;
+      const bucketMap = new Map();
+
+      const getBucket = (key, productId, variantId, productName, variantName) => {
+        if (!bucketMap.has(key)) {
+          bucketMap.set(key, {
+            productId: productId ? String(productId) : null,
+            productName: productName || 'Unknown Product',
+            variantId: variantId ? String(variantId) : null,
+            variantName: variantName || '',
+            onlineQuantity: 0,
+            offlineQuantity: 0,
+            totalQuantity: 0,
+            onlineProfit: 0,
+            offlineProfit: 0,
+            totalProfit: 0,
+            avgProfitPerUnit: 0,
+          });
+        }
+        return bucketMap.get(key);
+      };
+
+      for (const row of onlineProductAgg) {
+        const pid = row._id?.productId;
+        const vid = row._id?.variantId || null;
+        const key = `${pid ? String(pid) : 'unknown'}::${vid ? String(vid) : 'base'}`;
+        const b = getBucket(key, pid, vid, row.productName, row.variantName);
+        b.onlineQuantity += Number(row.onlineQuantity) || 0;
+        b.onlineProfit = roundCurrency(b.onlineProfit + (Number(row.onlineProfit) || 0));
+      }
+
+      for (const row of offlineProductAgg) {
+        const pid = row._id?.productId;
+        const vid = row._id?.variantId || null;
+        const key = `${pid ? String(pid) : 'unknown'}::${vid ? String(vid) : 'base'}`;
+        const b = getBucket(key, pid, vid, row.productName, row.variantName);
+        b.offlineQuantity += Number(row.offlineQuantity) || 0;
+        b.offlineProfit = roundCurrency(b.offlineProfit + (Number(row.offlineProfit) || 0));
+      }
+
+      let totalOnlineProfit = 0;
+      let totalOfflineProfit = 0;
+      let totalOnlineUnits = 0;
+      let totalOfflineUnits = 0;
+
+      const products = Array.from(bucketMap.values())
+        .map((b) => {
+          b.totalQuantity = b.onlineQuantity + b.offlineQuantity;
+          b.totalProfit = roundCurrency(b.onlineProfit + b.offlineProfit);
+          b.avgProfitPerUnit = b.totalQuantity > 0 ? roundCurrency(b.totalProfit / b.totalQuantity) : 0;
+
+          totalOnlineProfit = roundCurrency(totalOnlineProfit + b.onlineProfit);
+          totalOfflineProfit = roundCurrency(totalOfflineProfit + b.offlineProfit);
+          totalOnlineUnits += b.onlineQuantity;
+          totalOfflineUnits += b.offlineQuantity;
+          return b;
+        })
+        .sort((a, b) => b.totalProfit - a.totalProfit || b.totalQuantity - a.totalQuantity);
+
+      const onlineMeta = onlineOrderSummaryAgg[0] || {};
+      const offlineMeta = offlineSummaryAgg[0] || {};
+
+      const responsePayload = {
+        success: true,
+        data: {
+          period,
+          startDate,
+          endDate,
+          accountingScopeNote:
+            'Item-level gross profit from sold items only. Excludes free promotional items and order-level partial refund deductions; does not represent net accounting profit.',
+          summary: {
+            totalProfit: roundCurrency(totalOnlineProfit + totalOfflineProfit),
+            onlineProfit: totalOnlineProfit,
+            offlineProfit: totalOfflineProfit,
+            totalUnitsSold: totalOnlineUnits + totalOfflineUnits,
+            onlineUnitsSold: totalOnlineUnits,
+            offlineUnitsSold: totalOfflineUnits,
+            deliveredOrdersCount: onlineMeta.deliveredOrdersCount || 0,
+            attributedOfflineSalesCount: offlineMeta.attributedOfflineSalesCount || 0,
+            unattributedOfflineSalesCount: offlineMeta.unattributedOfflineSalesCount || 0,
+            partialRefunds: {
+              orderCount: onlineMeta.partialRefundOrderCount || 0,
+              totalRefundAmount: roundCurrency(onlineMeta.partialRefundTotalAmount || 0),
+            },
+          },
+          products,
+        },
+      };
+
+      await redisSet(CACHE_KEY, responsePayload, 60);
+      return res.status(200).json(responsePayload);
+    } catch (error) {
+      next(error);
+    }
+  }
 }
 
 module.exports = AdminDashboardController;

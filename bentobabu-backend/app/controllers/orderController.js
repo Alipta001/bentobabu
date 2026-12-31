@@ -943,14 +943,17 @@ class OrderController {
           });
         }
 
+        let orderTotalProfitPaise = 0;
+
         for (const item of cart.items) {
           const product = cartProductMap.get(item.product.toString());
           let unitPrice = product.price;
           let variantName = '';
           let variantId = null;
+          let matchedVariant = null;
 
           if (product.hasVariants) {
-            const matchedVariant = Array.isArray(product.variants)
+            matchedVariant = Array.isArray(product.variants)
               ? product.variants.find((v) => v._id && v._id.toString() === (item.variantId ? item.variantId.toString() : ''))
               : null;
             if (!matchedVariant) {
@@ -963,6 +966,16 @@ class OrderController {
             variantName = matchedVariant.name;
             variantId = matchedVariant._id;
           }
+
+          const rawProfitPerUnit =
+            matchedVariant && typeof matchedVariant.profitPerUnit === 'number' && Number.isFinite(matchedVariant.profitPerUnit)
+              ? matchedVariant.profitPerUnit
+              : typeof product.profitPerUnit === 'number' && Number.isFinite(product.profitPerUnit)
+              ? product.profitPerUnit
+              : 0;
+          const profitPerUnitPaise = Math.max(0, Math.round(rawProfitPerUnit * 100));
+          const itemProfitPaise = profitPerUnitPaise * item.quantity;
+          orderTotalProfitPaise += itemProfitPaise;
 
           const pricePaise = Math.round(unitPrice * 100);
           const subtotalPaise = pricePaise * item.quantity;
@@ -988,6 +1001,8 @@ class OrderController {
             subtotal: subtotalPaise / 100,
             specialInstructions:
               typeof item.specialInstructions === 'string' ? item.specialInstructions.trim() : '',
+            profitPerUnit: profitPerUnitPaise / 100,
+            totalProfit: itemProfitPaise / 100,
           });
         }
 
@@ -1179,6 +1194,7 @@ class OrderController {
           idempotencyKey,
           idempotencyPayloadHash: payloadFingerprint,
           items: itemSnapshots,
+          totalProfit: orderTotalProfitPaise / 100,
           deliveryAddress: addressSnapshot,
           deliveryZone: zone._id,
           deliverySlot: slot ? slot._id : null,
