@@ -49,9 +49,9 @@ export const metadata: Metadata = {
  * 2. Set `imagePath: "/images/founder.webp"` below.
  */
 const FOUNDER_PROFILE = {
-  name: "[Founder Name]",
+  name: "ALIPTA GHOSH",
   role: "Founder, BentoBabu",
-  imagePath: null as string | null,
+  imagePath: "/images/Founder_image.jpg" as string | null,
   draftNote:
     "At BentoBabu, we started with a straightforward goal: to make thoughtfully prepared, wholesome food something you genuinely look forward to eating every day. Every bowl, smoothie, and fruit box is crafted to bring together comforting flavours and everyday balance without unnecessary complication.",
 };
@@ -433,10 +433,10 @@ export default async function AboutPage() {
                     <div className="relative aspect-[4/5] w-full max-w-[260px] mx-auto rounded-2xl overflow-hidden border border-[#E5DFC5] bg-[#EDE8DE]">
                       <Image
                         src={FOUNDER_PROFILE.imagePath}
-                        alt={FOUNDER_PROFILE.name}
+                        alt={`${FOUNDER_PROFILE.name}, Founder of BentoBabu`}
                         fill
                         sizes="(max-width: 768px) 260px, 240px"
-                        className="object-cover object-center"
+                        className="object-cover object-top"
                       />
                     </div>
                   </div>
