@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { AdminShell } from "@/components/layout/AdminShell";
+import { DateRangeFilter } from "@/components/dashboard/DateRangeFilter";
 import {
   TrendingUp,
   Receipt,
@@ -18,6 +19,9 @@ import {
   Ban,
   X,
   Banknote,
+  ShoppingBag,
+  Store,
+  Package,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -32,6 +36,7 @@ import {
   useAdminProducts,
 } from "@/hooks/useAdminQueries";
 import {
+  DateRangePreset,
   ManualRevenueEntry,
   ManualRevenueItemInput,
   ManualRevenuePaymentMethod,
@@ -64,9 +69,38 @@ function toLocalDateTimeInputValue(isoOrDate?: string): string {
 }
 
 export default function RevenuePage() {
+  const [profitPeriod, setProfitPeriod] = useState<DateRangePreset>("30d");
+  const [profitCustomStart, setProfitCustomStart] = useState<string | undefined>(undefined);
+  const [profitCustomEnd, setProfitCustomEnd] = useState<string | undefined>(undefined);
+
+  const profitFilterParams = useMemo(() => {
+    if (profitPeriod === "custom" && profitCustomStart && profitCustomEnd) {
+      return {
+        period: "custom" as const,
+        startDate: profitCustomStart,
+        endDate: profitCustomEnd,
+      };
+    }
+    return { period: profitPeriod === "custom" ? "30d" : profitPeriod };
+  }, [profitPeriod, profitCustomStart, profitCustomEnd]);
+
+  const handleProfitFilterChange = (params: {
+    period: DateRangePreset;
+    startDate?: string;
+    endDate?: string;
+  }) => {
+    setProfitPeriod(params.period);
+    setProfitCustomStart(params.startDate);
+    setProfitCustomEnd(params.endDate);
+  };
+
   const { data: summary, isLoading: isSummaryLoading } = useRevenueSummary();
   const { data: analytics } = useRevenueAnalytics();
-  const { data: profitData, isLoading: isProfitLoading } = useDashboardProfit({ period: "30d" });
+  const {
+    data: profitData,
+    isLoading: isProfitLoading,
+    isError: isProfitError,
+  } = useDashboardProfit(profitFilterParams);
   const { data: adminProducts = [] } = useAdminProducts();
   const { data: orders = [] } = useAdminOrders();
   const [selectedRange, setSelectedRange] = useState<"all" | "month" | "today">("all");
@@ -448,6 +482,213 @@ export default function RevenuePage() {
           </div>
         </div>
 
+        {/* Profit Analytics */}
+        <section className="space-y-4">
+          <div className="bg-white rounded-2xl border border-[#E5DFD3] shadow-xs p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1 max-w-3xl">
+              <h2 className="font-serif text-xl font-bold text-[#1E2B1E] flex items-center gap-2">
+                <TrendingUp className="w-5 h-5 text-[#354B35]" />
+                <span>Profit Analytics</span>
+              </h2>
+              <p className="text-xs text-[#354B35]/80">
+                Item-level gross profit from delivered online orders and product-attributed offline sales.
+              </p>
+              <p className="text-[11px] text-[#354B35]/65 leading-relaxed">
+                {profitData?.accountingScopeNote ||
+                  "Excludes free promotional items and order-level partial refund deductions; does not represent net accounting profit."}
+              </p>
+            </div>
+            <div className="shrink-0 self-start lg:self-center">
+              <DateRangeFilter
+                currentPreset={profitPeriod}
+                startDate={profitCustomStart}
+                endDate={profitCustomEnd}
+                onFilterChange={handleProfitFilterChange}
+              />
+            </div>
+          </div>
+
+          {isProfitError ? (
+            <div className="bg-rose-50 border border-rose-200 rounded-2xl p-6 flex items-start gap-3 text-rose-900">
+              <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+              <div>
+                <h3 className="text-sm font-bold">Unable to load profit analytics</h3>
+                <p className="text-xs text-rose-800 mt-1">
+                  The profit analytics request failed. Existing revenue metrics above are unaffected; please refresh or try another date range.
+                </p>
+              </div>
+            </div>
+          ) : isProfitLoading ? (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {Array.from({ length: 4 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="bg-white p-5 rounded-2xl border border-[#E5DFD3] shadow-xs animate-pulse space-y-3"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-[#E5DFD3]/70" />
+                    <div className="h-3 w-28 rounded bg-[#E5DFD3]/70" />
+                    <div className="h-7 w-24 rounded bg-[#E5DFD3]" />
+                    <div className="h-2.5 w-36 rounded bg-[#E5DFD3]/60" />
+                  </div>
+                ))}
+              </div>
+              <div className="bg-white rounded-2xl border border-[#E5DFD3] shadow-xs p-6 space-y-3 animate-pulse">
+                <div className="h-4 w-48 rounded bg-[#E5DFD3]/80" />
+                <div className="h-8 w-full rounded bg-[#F7F3EA]" />
+                <div className="h-8 w-full rounded bg-[#F7F3EA]" />
+                <div className="h-8 w-full rounded bg-[#F7F3EA]" />
+              </div>
+            </>
+          ) : (
+            <>
+              {/* 4-Card Profit Summary Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {/* Card 1: Total Gross Profit (Primary) */}
+                <div className="bg-[#243324] text-white p-5 rounded-2xl border border-[#354B35] shadow-xs flex flex-col justify-between">
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-[11px] uppercase tracking-wider font-bold text-[#DFC89B]">
+                      Total Gross Profit
+                    </span>
+                    <div className="w-8 h-8 rounded-lg bg-[#354B35] flex items-center justify-center text-[#DFC89B]">
+                      <IndianRupee className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <div className="font-serif text-2xl sm:text-3xl font-bold text-white tabular-nums">
+                    ₹{(profitData?.summary.totalProfit ?? 0).toLocaleString("en-IN")}
+                  </div>
+                  <div className="text-[11px] text-[#B5C4B1] mt-1.5 font-medium">
+                    {(profitData?.summary.totalUnitsSold ?? 0).toLocaleString("en-IN")} total units sold
+                  </div>
+                </div>
+
+                {/* Card 2: Online Delivered Profit */}
+                <div className="bg-white p-5 rounded-2xl border border-[#E5DFD3] shadow-xs flex flex-col justify-between">
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-[11px] uppercase tracking-wider font-semibold text-[#354B35]/70">
+                      Online Delivered Profit
+                    </span>
+                    <div className="w-8 h-8 rounded-lg bg-[#354B35]/10 flex items-center justify-center text-[#354B35]">
+                      <ShoppingBag className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <div className="font-serif text-2xl font-bold text-[#1E2B1E] tabular-nums">
+                    ₹{(profitData?.summary.onlineProfit ?? 0).toLocaleString("en-IN")}
+                  </div>
+                  <div className="text-[11px] text-[#354B35]/70 mt-1.5">
+                    {(profitData?.summary.deliveredOrdersCount ?? 0).toLocaleString("en-IN")} delivered orders ·{" "}
+                    {(profitData?.summary.onlineUnitsSold ?? 0).toLocaleString("en-IN")} units
+                  </div>
+                </div>
+
+                {/* Card 3: Offline Attributed Profit */}
+                <div className="bg-white p-5 rounded-2xl border border-[#E5DFD3] shadow-xs flex flex-col justify-between">
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-[11px] uppercase tracking-wider font-semibold text-[#354B35]/70">
+                      Offline Attributed Profit
+                    </span>
+                    <div className="w-8 h-8 rounded-lg bg-[#B99A60]/15 flex items-center justify-center text-[#8C713B]">
+                      <Store className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <div className="font-serif text-2xl font-bold text-[#1E2B1E] tabular-nums">
+                    ₹{(profitData?.summary.offlineProfit ?? 0).toLocaleString("en-IN")}
+                  </div>
+                  <div className="text-[11px] text-[#354B35]/70 mt-1.5">
+                    {(profitData?.summary.attributedOfflineSalesCount ?? 0).toLocaleString("en-IN")} attributed sales ·{" "}
+                    {(profitData?.summary.offlineUnitsSold ?? 0).toLocaleString("en-IN")} units
+                  </div>
+                </div>
+
+                {/* Card 4: Profitable Products */}
+                <div className="bg-white p-5 rounded-2xl border border-[#E5DFD3] shadow-xs flex flex-col justify-between">
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-[11px] uppercase tracking-wider font-semibold text-[#354B35]/70">
+                      Profitable Products
+                    </span>
+                    <div className="w-8 h-8 rounded-lg bg-emerald-50 flex items-center justify-center text-emerald-700">
+                      <Package className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <div className="font-serif text-2xl font-bold text-[#1E2B1E] tabular-nums">
+                    {(profitData?.products.length ?? 0).toLocaleString("en-IN")}
+                  </div>
+                  <div className="text-[11px] text-[#354B35]/70 mt-1.5">
+                    Product/variant entries with profit in period
+                  </div>
+                </div>
+              </div>
+
+              {/* Product-Wise Profit Breakdown */}
+              <div className="bg-white rounded-2xl border border-[#E5DFD3] shadow-xs overflow-hidden">
+                {(profitData?.summary.partialRefunds.orderCount ?? 0) > 0 ||
+                (profitData?.summary.unattributedOfflineSalesCount ?? 0) > 0 ? (
+                  <div className="px-5 py-2.5 bg-amber-50/80 border-b border-amber-200/70 text-[11px] text-amber-900 flex flex-wrap gap-x-6 gap-y-1">
+                    {(profitData?.summary.partialRefunds.orderCount ?? 0) > 0 && (
+                      <span>
+                        Partial refunds in period: {profitData?.summary.partialRefunds.orderCount} order(s) (₹
+                        {(profitData?.summary.partialRefunds.totalRefundAmount ?? 0).toLocaleString("en-IN")} — order-level, not deducted per item).
+                      </span>
+                    )}
+                    {(profitData?.summary.unattributedOfflineSalesCount ?? 0) > 0 && (
+                      <span>
+                        Unattributed lump-sum offline sales: {profitData?.summary.unattributedOfflineSalesCount} (excluded from product profit).
+                      </span>
+                    )}
+                  </div>
+                ) : null}
+
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[680px] text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-[#F7F3EA]/80 border-b border-[#E5DFD3] text-[#354B35] uppercase tracking-wider text-[10px] font-semibold">
+                        <th className="py-3 px-4">Product</th>
+                        <th className="py-3 px-4">Variant</th>
+                        <th className="py-3 px-4 text-right">Online Qty</th>
+                        <th className="py-3 px-4 text-right">Offline Qty</th>
+                        <th className="py-3 px-4 text-right">Total Qty</th>
+                        <th className="py-3 px-4 text-right">Avg Profit / Unit</th>
+                        <th className="py-3 px-4 text-right">Total Profit</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E5DFD3]/60">
+                      {!profitData?.products.length ? (
+                        <tr>
+                          <td colSpan={7} className="py-8 px-4 text-center text-[#354B35]/70">
+                            No product-level profit recorded in this period yet. Set Profit Per Unit on products to begin tracking.
+                          </td>
+                        </tr>
+                      ) : (
+                        [...profitData.products]
+                          .sort((a, b) => b.totalProfit - a.totalProfit)
+                          .map((row, idx) => (
+                            <tr key={`${row.productId || "p"}-${row.variantId || idx}`} className="hover:bg-[#F7F3EA]/40">
+                              <td className="py-3 px-4 font-semibold text-[#1E2B1E] max-w-[220px] wrap-break-word">
+                                {row.productName}
+                              </td>
+                              <td className="py-3 px-4 text-[#354B35]/80 max-w-[160px] wrap-break-word">
+                                {row.variantName || "—"}
+                              </td>
+                              <td className="py-3 px-4 text-right tabular-nums">{row.onlineQuantity}</td>
+                              <td className="py-3 px-4 text-right tabular-nums">{row.offlineQuantity}</td>
+                              <td className="py-3 px-4 text-right font-semibold tabular-nums">{row.totalQuantity}</td>
+                              <td className="py-3 px-4 text-right tabular-nums">
+                                ₹{row.avgProfitPerUnit.toLocaleString("en-IN")}
+                              </td>
+                              <td className="py-3 px-4 text-right font-bold text-[#2B432B] text-sm tabular-nums">
+                                ₹{row.totalProfit.toLocaleString("en-IN")}
+                              </td>
+                            </tr>
+                          ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
+          )}
+        </section>
+
         {/* Charts Row */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-[#E5DFD3] shadow-xs">
@@ -600,97 +841,6 @@ export default function RevenuePage() {
                 {summary?.refundedCount || 0} Orders
               </div>
             </div>
-          </div>
-        </div>
-
-        {/* Product Profit Analytics (Last 30 Days) */}
-        <div className="bg-white rounded-2xl border border-[#E5DFD3] shadow-xs overflow-hidden">
-          <div className="p-6 border-b border-[#E5DFD3] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div>
-              <h2 className="font-serif text-lg font-bold text-[#1E2B1E] flex items-center gap-2">
-                <TrendingUp className="w-5 h-5 text-emerald-700" />
-                <span>Product Profit Analytics (Last 30 Days)</span>
-              </h2>
-              <p className="text-xs text-[#354B35]/75 mt-1">
-                {profitData?.accountingScopeNote ||
-                  "Item-level gross profit from delivered online orders and product-attributed offline sales. Excludes free promotional items and order-level partial refund deductions."}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2 text-xs">
-              <span className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold">
-                Total Profit: ₹{(profitData?.summary.totalProfit ?? 0).toLocaleString("en-IN")}
-              </span>
-              <span className="px-3 py-1.5 rounded-xl bg-[#F7F3EA] border border-[#E5DFD3] text-[#1E2B1E] font-semibold">
-                Online ({profitData?.summary.deliveredOrdersCount ?? 0} delivered): ₹
-                {(profitData?.summary.onlineProfit ?? 0).toLocaleString("en-IN")}
-              </span>
-              <span className="px-3 py-1.5 rounded-xl bg-[#F7F3EA] border border-[#E5DFD3] text-[#1E2B1E] font-semibold">
-                Offline ({profitData?.summary.attributedOfflineSalesCount ?? 0} attributed): ₹
-                {(profitData?.summary.offlineProfit ?? 0).toLocaleString("en-IN")}
-              </span>
-            </div>
-          </div>
-
-          {(profitData?.summary.partialRefunds.orderCount ?? 0) > 0 ||
-          (profitData?.summary.unattributedOfflineSalesCount ?? 0) > 0 ? (
-            <div className="px-6 py-2.5 bg-amber-50/70 border-b border-amber-200/60 text-[11px] text-amber-900 flex flex-wrap gap-4">
-              {(profitData?.summary.partialRefunds.orderCount ?? 0) > 0 && (
-                <span>
-                  Partial refunds in period: {profitData?.summary.partialRefunds.orderCount} order(s) (₹
-                  {(profitData?.summary.partialRefunds.totalRefundAmount ?? 0).toLocaleString("en-IN")} — order-level, not deducted per item).
-                </span>
-              )}
-              {(profitData?.summary.unattributedOfflineSalesCount ?? 0) > 0 && (
-                <span>
-                  Lump-sum offline entries without product attribution: {profitData?.summary.unattributedOfflineSalesCount}.
-                </span>
-              )}
-            </div>
-          ) : null}
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-[#F7F3EA]/70 border-b border-[#E5DFD3] text-[#354B35] font-semibold">
-                  <th className="py-3 px-4">Product</th>
-                  <th className="py-3 px-4">Variant</th>
-                  <th className="py-3 px-4 text-right">Online Qty</th>
-                  <th className="py-3 px-4 text-right">Offline Qty</th>
-                  <th className="py-3 px-4 text-right">Total Qty</th>
-                  <th className="py-3 px-4 text-right">Avg Profit / Unit</th>
-                  <th className="py-3 px-4 text-right">Total Profit</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E5DFD3]/60">
-                {isProfitLoading ? (
-                  <tr>
-                    <td colSpan={7} className="py-6 text-center text-[#354B35]/60">
-                      Loading profit analytics...
-                    </td>
-                  </tr>
-                ) : !profitData?.products.length ? (
-                  <tr>
-                    <td colSpan={7} className="py-6 text-center text-[#354B35]/60">
-                      No product-level profit recorded in this period yet. Set Profit Per Unit on products to begin tracking.
-                    </td>
-                  </tr>
-                ) : (
-                  profitData.products.map((row, idx) => (
-                    <tr key={`${row.productId || "p"}-${row.variantId || idx}`} className="hover:bg-[#F7F3EA]/40">
-                      <td className="py-3 px-4 font-semibold text-[#1E2B1E]">{row.productName}</td>
-                      <td className="py-3 px-4 text-[#354B35]/80">{row.variantName || "—"}</td>
-                      <td className="py-3 px-4 text-right">{row.onlineQuantity}</td>
-                      <td className="py-3 px-4 text-right">{row.offlineQuantity}</td>
-                      <td className="py-3 px-4 text-right font-semibold">{row.totalQuantity}</td>
-                      <td className="py-3 px-4 text-right">₹{row.avgProfitPerUnit.toLocaleString("en-IN")}</td>
-                      <td className="py-3 px-4 text-right font-bold text-emerald-800">
-                        ₹{row.totalProfit.toLocaleString("en-IN")}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
           </div>
         </div>
 
