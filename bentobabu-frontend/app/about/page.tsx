@@ -95,7 +95,7 @@ async function fetchAboutVisuals(): Promise<{
       fetch(`${apiUrl}/categories`, { next: { revalidate: 300 } }).then((r) =>
         r.ok ? r.json() : null
       ),
-      fetch(`${apiUrl}/products?limit=24`, { next: { revalidate: 300 } }).then((r) =>
+      fetch(`${apiUrl}/products?limit=50`, { next: { revalidate: 300 } }).then((r) =>
         r.ok ? r.json() : null
       ),
     ]);
@@ -114,9 +114,27 @@ async function fetchAboutVisuals(): Promise<{
           : prodRes.value.data?.products || []
         : [];
 
-    const productImages = products
-      .map((p) => (Array.isArray(p.images) && p.images[0]) || p.imageUrl || "")
+    const getProductImg = (p?: CatalogProduct) =>
+      (p && Array.isArray(p.images) && p.images[0]) || p?.imageUrl || "";
+
+    const chatpataProduct =
+      products.find((p) => (p.name || "").toLowerCase().includes("chatpata chicken")) ||
+      products.find((p) => (p.name || "").toLowerCase().includes("chatpata"));
+    const nonSmoothieImages = products
+      .filter((p) => {
+        const catName = typeof p.category === "object" ? p.category?.name || "" : "";
+        const text = `${p.name || ""} ${catName}`.toLowerCase();
+        return !text.includes("smoothie") && !text.includes("shake") && !text.includes("drink");
+      })
+      .map(getProductImg)
       .filter((img) => typeof img === "string" && img.trim().length > 0);
+
+    const productImages = products
+      .map(getProductImg)
+      .filter((img) => typeof img === "string" && img.trim().length > 0);
+
+    const resolvedHeroImage =
+      getProductImg(chatpataProduct) || nonSmoothieImages[0] || fallbackHero;
 
     const findMatch = (keywords: string[], fallbackImg: string) => {
       const cat = categories.find(
@@ -138,11 +156,11 @@ async function fetchAboutVisuals(): Promise<{
     };
 
     return {
-      heroImage: productImages[0] || fallbackHero,
-      storyImage: productImages[1] || fallbackStory,
-      qualityImage: productImages[2] || fallbackQuality,
+      heroImage: resolvedHeroImage,
+      storyImage: nonSmoothieImages.find((img) => img !== resolvedHeroImage) || productImages[1] || fallbackStory,
+      qualityImage: nonSmoothieImages.find((img) => img !== resolvedHeroImage && img !== productImages[1]) || productImages[2] || fallbackQuality,
       categoryRoutes: {
-        bowls: findMatch(["bowl", "bento", "meal"], productImages[0] || fallbackHero),
+        bowls: findMatch(["bowl", "bento", "meal"], resolvedHeroImage),
         smoothies: findMatch(["smoothie", "shake", "drink"], productImages[1] || fallbackStory),
         fruits: findMatch(["fruit", "salad"], productImages[2] || fallbackHero),
         snacks: findMatch(["snack", "bite", "dessert"], productImages[3] || fallbackStory),
@@ -280,7 +298,7 @@ export default async function AboutPage() {
                 <div className="relative aspect-4/3 w-full rounded-3xl overflow-hidden border border-[#DFC89B]/25 shadow-2xl bg-[#243324]">
                   <Image
                     src={getOptimizedImageUrl(heroImage, "detail")}
-                    alt="BentoBabu freshly prepared wholesome meal"
+                    alt="Chatpata Chicken — BentoBabu freshly prepared wholesome meal"
                     fill
                     priority
                     sizes="(max-width: 1024px) 100vw, 50vw"
