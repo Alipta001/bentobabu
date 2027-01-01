@@ -277,7 +277,7 @@ export default function PaymentsPage() {
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-right">
-                        {p.status === "paid" ? (
+                        {p.status === "paid" && p.provider === "razorpay" ? (
                           <button
                             onClick={() => handleOpenRefund(p)}
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 transition-colors"

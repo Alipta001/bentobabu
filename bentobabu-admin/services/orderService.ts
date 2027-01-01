@@ -100,7 +100,7 @@ export const mapBackendOrder = (o: BackendOrder): Order & { _backendId: string; 
 
   const pUpper = (o.paymentStatus || "PENDING").toUpperCase();
   let paymentStatus: PaymentStatus = "pending";
-  if (pUpper === "PAID") paymentStatus = "paid";
+  if (pUpper === "PAID" || pUpper === "COLLECTED_BY_RIDER") paymentStatus = "paid";
   else if (pUpper === "FAILED") paymentStatus = "failed";
   else if (pUpper === "REFUNDED") paymentStatus = "refunded";
 
