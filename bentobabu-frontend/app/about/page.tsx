@@ -42,6 +42,13 @@ export const metadata: Metadata = {
   },
 };
 
+const ABOUT_HERO_IMAGE =
+  "https://res.cloudinary.com/wafvrmo3/image/upload/v1796309653/bentobabu/products/vv47jvf1lluwlkk2ie0n.webp";
+const ABOUT_STORY_SMOOTHIE_IMAGE =
+  "https://res.cloudinary.com/wafvrmo3/image/upload/v1796238451/bentobabu/products/aidp9hfguxcoetf3rdf0.webp";
+const ABOUT_THIRD_SMOOTHIE_IMAGE =
+  "https://res.cloudinary.com/wafvrmo3/image/upload/v1796238405/bentobabu/products/qkpuj8amczf882eo9crg.webp";
+
 /**
  * Configurable Founder Section Data
  * To add a real founder portrait later:
@@ -73,14 +80,10 @@ interface CatalogProduct {
 }
 
 async function fetchAboutVisuals(): Promise<{
-  heroImage: string;
-  storyImage: string;
-  qualityImage: string;
   categoryRoutes: Record<string, { href: string; image: string }>;
 }> {
   const fallbackHero = "/images/welcome-hero.webp";
   const fallbackStory = "/images/intro-video-poster.webp";
-  const fallbackQuality = "/images/welcome-hero.webp";
 
   const defaultRoutes: Record<string, { href: string; image: string }> = {
     bowls: { href: "/menu", image: fallbackHero },
@@ -121,10 +124,6 @@ async function fetchAboutVisuals(): Promise<{
       .map(getProductImg)
       .filter((img) => typeof img === "string" && img.trim().length > 0);
 
-    const oatsSmoothieProduct =
-      products.find((p) => (p.name || "").toLowerCase().includes("special oats smoothie")) ||
-      products.find((p) => (p.name || "").toLowerCase().includes("oats smoothie"));
-
     const findMatch = (keywords: string[], fallbackImg: string) => {
       const cat = categories.find(
         (c) =>
@@ -145,9 +144,6 @@ async function fetchAboutVisuals(): Promise<{
     };
 
     return {
-      heroImage: productImages[0] || fallbackHero,
-      storyImage: getProductImg(oatsSmoothieProduct) || productImages[1] || fallbackStory,
-      qualityImage: productImages[2] || fallbackQuality,
       categoryRoutes: {
         bowls: findMatch(["bowl", "bento", "meal"], productImages[0] || fallbackHero),
         smoothies: findMatch(["smoothie", "shake", "drink"], productImages[1] || fallbackStory),
@@ -157,9 +153,6 @@ async function fetchAboutVisuals(): Promise<{
     };
   } catch {
     return {
-      heroImage: fallbackHero,
-      storyImage: fallbackStory,
-      qualityImage: fallbackQuality,
       categoryRoutes: defaultRoutes,
     };
   }
@@ -215,7 +208,7 @@ const QUALITY_PILLARS = [
 ];
 
 export default async function AboutPage() {
-  const { heroImage, storyImage, qualityImage, categoryRoutes } = await fetchAboutVisuals();
+  const { categoryRoutes } = await fetchAboutVisuals();
 
   const tableOfferings = [
     {
@@ -286,13 +279,13 @@ export default async function AboutPage() {
               <div className="lg:col-span-6">
                 <div className="relative aspect-4/3 w-full rounded-3xl overflow-hidden border border-[#DFC89B]/25 shadow-2xl bg-[#243324]">
                   <Image
-                    src={getOptimizedImageUrl(heroImage, "detail")}
-                    alt="BentoBabu freshly prepared wholesome meal"
+                    src={getOptimizedImageUrl(ABOUT_HERO_IMAGE, "detail")}
+                    alt="Chatpata Protein Chicken Bento — BentoBabu freshly prepared meal"
                     fill
                     priority
                     sizes="(max-width: 1024px) 100vw, 50vw"
                     className="object-cover object-center"
-                    unoptimized={isCloudinaryUrl(heroImage)}
+                    unoptimized={isCloudinaryUrl(ABOUT_HERO_IMAGE)}
                   />
                 </div>
               </div>
@@ -307,12 +300,12 @@ export default async function AboutPage() {
               <div className="lg:col-span-5 order-2 lg:order-1">
                 <div className="relative aspect-4/3 w-full rounded-3xl overflow-hidden border border-[#E5DFC5] bg-[#EDE8DE] shadow-sm">
                   <Image
-                    src={getOptimizedImageUrl(storyImage, "detail")}
-                    alt="BentoBabu signature bowls and fresh food"
+                    src={getOptimizedImageUrl(ABOUT_STORY_SMOOTHIE_IMAGE, "detail")}
+                    alt="Special Chocolate Oats Smoothie — BentoBabu"
                     fill
                     sizes="(max-width: 1024px) 100vw, 42vw"
                     className="object-cover object-center"
-                    unoptimized={isCloudinaryUrl(storyImage)}
+                    unoptimized={isCloudinaryUrl(ABOUT_STORY_SMOOTHIE_IMAGE)}
                   />
                 </div>
               </div>
@@ -411,12 +404,12 @@ export default async function AboutPage() {
               <div className="lg:col-span-6">
                 <div className="relative aspect-4/3 w-full rounded-3xl overflow-hidden border border-[#DFC89B]/25 bg-[#243324] shadow-xl">
                   <Image
-                    src={getOptimizedImageUrl(qualityImage, "detail")}
-                    alt="Carefully prepared BentoBabu meal presentation"
+                    src={getOptimizedImageUrl(ABOUT_THIRD_SMOOTHIE_IMAGE, "detail")}
+                    alt="Plain Milk-Oats Smoothie — BentoBabu"
                     fill
                     sizes="(max-width: 1024px) 100vw, 50vw"
                     className="object-cover object-center"
-                    unoptimized={isCloudinaryUrl(qualityImage)}
+                    unoptimized={isCloudinaryUrl(ABOUT_THIRD_SMOOTHIE_IMAGE)}
                   />
                 </div>
               </div>
