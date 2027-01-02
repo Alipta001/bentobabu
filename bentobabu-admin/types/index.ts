@@ -1061,6 +1061,106 @@ export interface VoidManualRevenuePayload {
   reason: string;
 }
 
+export type MaterialCategory =
+  | "INGREDIENT"
+  | "PACKAGING"
+  | "CLEANING"
+  | "KITCHEN_SUPPLY"
+  | "OTHER";
+
+export type MaterialUnit = "kg" | "g" | "L" | "ml" | "pcs" | "pack" | "box";
+
+export type MaterialMovementType =
+  | "PURCHASE"
+  | "CONSUMPTION"
+  | "WASTAGE"
+  | "ADJUSTMENT"
+  | "RETURN"
+  | "VOID_REVERSAL";
+
+export interface MaterialItem {
+  id: string;
+  name: string;
+  category: MaterialCategory;
+  unit: MaterialUnit;
+  currentStock: number;
+  totalPurchasedQty: number;
+  totalConsumedQty: number;
+  totalWastageQty: number;
+  totalPurchasedValue: number;
+  avgUnitCost: number;
+  minStockThreshold: number;
+  stockValuation: number;
+  isLowStock: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MaterialListResponse {
+  materials: MaterialItem[];
+  summary: {
+    totalActiveMaterials: number;
+    lowStockCount: number;
+    totalStockValuation: number;
+  };
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
+export interface MaterialStockLog {
+  id: string;
+  materialItem: string;
+  movementType: MaterialMovementType;
+  quantityChange: number;
+  previousStock: number;
+  newStock: number;
+  unitCost: number;
+  totalCost: number;
+  movementDate: string;
+  reason: string;
+  referenceType: "MANUAL" | "PURCHASE" | "ADJUSTMENT";
+  admin?: { name?: string; email?: string; role?: string } | string;
+  createdAt: string;
+}
+
+export interface MaterialMovementsResponse {
+  movements: MaterialStockLog[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
+export interface Supplier {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  address: string;
+  categoriesSupplied: string[];
+  notes: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SupplierListResponse {
+  suppliers: Supplier[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
 export interface DashboardProfitProductRow {
   productId: string | null;
   productName: string;
@@ -1096,4 +1196,80 @@ export interface DashboardProfitResponse {
     };
   };
   products: DashboardProfitProductRow[];
+}
+
+export type PurchasePaymentStatus = "UNPAID" | "PARTIALLY_PAID" | "PAID";
+export type PurchaseStatus = "ACTIVE" | "VOIDED";
+export type OutflowPaymentMethod = "CASH" | "UPI" | "BANK_TRANSFER" | "CARD";
+
+export interface PurchaseAuditEvent {
+  action: "CREATED" | "CORRECTED" | "VOIDED" | "PAYMENT_RECORDED" | "PAYMENT_VOIDED";
+  actor?: { name?: string; email?: string; role?: string } | string;
+  timestamp: string;
+  reason?: string;
+  previousValues?: Record<string, unknown> | null;
+}
+
+export interface Purchase {
+  id: string;
+  itemName: string;
+  materialItem?: { id?: string; _id?: string; name: string; unit: MaterialUnit; isActive?: boolean; currentStock?: number; avgUnitCost?: number } | string | null;
+  category: MaterialCategory;
+  quantity: number;
+  unit: MaterialUnit;
+  unitPrice: number;
+  totalAmount: number;
+  paidAmount: number;
+  outstandingAmount: number;
+  paymentStatus: PurchasePaymentStatus;
+  purchaseDate: string;
+  supplier?: { id?: string; _id?: string; name: string; phone?: string; email?: string; isActive?: boolean } | string | null;
+  supplierNameSnapshot: string;
+  receiptUrl: string;
+  notes: string;
+  stockLogId?: string | null;
+  status: PurchaseStatus;
+  auditTrail?: PurchaseAuditEvent[];
+  voidedAt?: string | null;
+  voidReason?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OutflowPayment {
+  id: string;
+  referenceType: "PURCHASE";
+  referenceId: string;
+  amount: number;
+  paymentMethod: OutflowPaymentMethod;
+  paymentDate: string;
+  referenceNumber: string;
+  notes: string;
+  status: "ACTIVE" | "VOIDED";
+  createdBy?: { name?: string; email?: string } | string;
+  voidedBy?: { name?: string; email?: string } | string | null;
+  voidedAt?: string | null;
+  voidReason?: string;
+  createdAt: string;
+}
+
+export interface PurchaseListResponse {
+  purchases: Purchase[];
+  summary: {
+    totalCount: number;
+    totalAmount: number;
+    totalPaidAmount: number;
+    totalOutstandingAmount: number;
+  };
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
+export interface PurchaseDetailResponse {
+  purchase: Purchase;
+  payments: OutflowPayment[];
 }

@@ -33,6 +33,11 @@ const Offer = require('./Offer');
 const OfferUsage = require('./OfferUsage');
 const OfferUserCounter = require('./OfferUserCounter');
 const ManualRevenueEntry = require('./ManualRevenueEntry');
+const MaterialItem = require('./MaterialItem');
+const MaterialStockLog = require('./MaterialStockLog');
+const Supplier = require('./Supplier');
+const Purchase = require('./Purchase');
+const OutflowPayment = require('./OutflowPayment');
 
 module.exports = {
   User,
@@ -70,5 +75,10 @@ module.exports = {
   OfferUsage,
   OfferUserCounter,
   ManualRevenueEntry,
+  MaterialItem,
+  MaterialStockLog,
+  Supplier,
+  Purchase,
+  OutflowPayment,
 };
 

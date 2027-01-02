@@ -205,6 +205,7 @@ const settingsRoutes = require('./app/routes/settingsRoutes');
 const serviceExpansionRoutes = require('./app/routes/serviceExpansionRoutes');
 const adminServiceExpansionRoutes = require('./app/routes/adminServiceExpansionRoutes');
 const adminCancellationRoutes = require('./app/routes/adminCancellationRoutes');
+const adminFinanceRoutes = require('./app/routes/adminFinanceRoutes');
 const offerRoutes = require('./app/routes/offerRoutes');
 
 app.use('/api/v1/settings', settingsRoutes);
@@ -243,6 +244,7 @@ app.use('/api/v1/support', supportRoutes);
 app.use('/api/v1/admin/support', adminSupportRoutes);
 app.use('/api/v1/admin/service-expansion', adminServiceExpansionRoutes);
 app.use('/api/v1/admin/cancellation-requests', adminCancellationRoutes);
+app.use('/api/v1/admin/finance', adminFinanceRoutes);
 
 // 8. 404 Handler for Unknown Routes
 app.use(notFoundHandler);
