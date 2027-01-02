@@ -30,6 +30,7 @@ import {
   PackageOpen,
   Building2,
   Receipt,
+  Wallet,
   X,
 } from "lucide-react";
 import { useKPISummary } from "@/hooks/useAdminQueries";
@@ -67,6 +68,7 @@ const NAV_ITEMS = [
 const FINANCE_NAV_ITEMS = [
   { label: "Materials & Packaging", href: "/finance/materials", icon: PackageOpen },
   { label: "Purchases", href: "/finance/purchases", icon: Receipt },
+  { label: "Expenses", href: "/finance/expenses", icon: Wallet },
   { label: "Suppliers", href: "/finance/suppliers", icon: Building2 },
 ];
 

@@ -38,6 +38,7 @@ const MaterialStockLog = require('./MaterialStockLog');
 const Supplier = require('./Supplier');
 const Purchase = require('./Purchase');
 const OutflowPayment = require('./OutflowPayment');
+const Expense = require('./Expense');
 
 module.exports = {
   User,
@@ -80,5 +81,6 @@ module.exports = {
   Supplier,
   Purchase,
   OutflowPayment,
+  Expense,
 };
 

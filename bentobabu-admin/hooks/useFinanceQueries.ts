@@ -1,15 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAdminAuth } from "@/context/AdminAuthContext";
 import {
+  CreateExpensePayload,
   CreateMaterialPayload,
   CreatePurchasePayload,
   CreateSupplierPayload,
+  ExpenseListParams,
   financeService,
   MaterialListParams,
   MaterialMovementPayload,
   PurchaseListParams,
   RecordPurchasePaymentPayload,
   SupplierListParams,
+  UpdateExpensePayload,
   UpdateMaterialPayload,
   UpdatePurchasePayload,
 } from "@/services/financeService";
@@ -241,6 +244,100 @@ export function useVoidPurchasePayment() {
       queryClient.invalidateQueries({ queryKey: ["admin", "finance", "purchases"] });
       queryClient.invalidateQueries({
         queryKey: ["admin", "finance", "purchaseDetail", vars.purchaseId],
+      });
+    },
+  });
+}
+
+export function useExpenses(params?: ExpenseListParams) {
+  const isAuthReady = useAdminQueryReady();
+  return useQuery({
+    queryKey: ["admin", "finance", "expenses", params],
+    queryFn: () => financeService.listExpenses(params),
+    staleTime: 30 * 1000,
+    enabled: isAuthReady,
+    retry: shouldRetryAdminQuery,
+  });
+}
+
+export function useExpenseDetail(id: string) {
+  const isAuthReady = useAdminQueryReady();
+  return useQuery({
+    queryKey: ["admin", "finance", "expenseDetail", id],
+    queryFn: () => financeService.getExpenseDetail(id),
+    enabled: isAuthReady && Boolean(id),
+    retry: shouldRetryAdminQuery,
+  });
+}
+
+export function useCreateExpense() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateExpensePayload) => financeService.createExpense(payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin", "finance", "expenses"] });
+    },
+  });
+}
+
+export function useUpdateExpense() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: UpdateExpensePayload }) =>
+      financeService.updateExpense(id, payload),
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["admin", "finance", "expenses"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "finance", "expenseDetail", vars.id] });
+    },
+  });
+}
+
+export function useVoidExpense() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      financeService.voidExpense(id, reason),
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["admin", "finance", "expenses"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "finance", "expenseDetail", vars.id] });
+    },
+  });
+}
+
+export function useRecordExpensePayment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      expenseId,
+      payload,
+    }: {
+      expenseId: string;
+      payload: RecordPurchasePaymentPayload;
+    }) => financeService.recordExpensePayment(expenseId, payload),
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["admin", "finance", "expenses"] });
+      queryClient.invalidateQueries({
+        queryKey: ["admin", "finance", "expenseDetail", vars.expenseId],
+      });
+    },
+  });
+}
+
+export function useVoidExpensePayment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      paymentId,
+      reason,
+    }: {
+      paymentId: string;
+      expenseId: string;
+      reason: string;
+    }) => financeService.voidExpensePayment(paymentId, reason),
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["admin", "finance", "expenses"] });
+      queryClient.invalidateQueries({
+        queryKey: ["admin", "finance", "expenseDetail", vars.expenseId],
       });
     },
   });

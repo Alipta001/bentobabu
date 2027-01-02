@@ -1273,3 +1273,64 @@ export interface PurchaseDetailResponse {
   purchase: Purchase;
   payments: OutflowPayment[];
 }
+
+export type ExpenseCategory =
+  | "DIGITAL_MARKETING"
+  | "OFFLINE_MARKETING"
+  | "UTILITIES"
+  | "TRANSPORTATION"
+  | "KITCHEN_OPERATIONS"
+  | "SALARIES_LABOUR"
+  | "SOFTWARE_SUBSCRIPTIONS"
+  | "ADMINISTRATIVE"
+  | "MISCELLANEOUS";
+
+export type ExpenseStatus = "ACTIVE" | "VOIDED";
+
+export interface Expense {
+  id: string;
+  expenseNumber: string;
+  title: string;
+  category: ExpenseCategory;
+  description: string;
+  amount: number;
+  amountPaise: number;
+  paidAmount: number;
+  paidAmountPaise: number;
+  remainingAmount: number;
+  remainingAmountPaise: number;
+  paymentStatus: PurchasePaymentStatus;
+  expenseDate: string;
+  vendorName: string;
+  supplierId?: { id?: string; _id?: string; name: string; phone?: string; email?: string; isActive?: boolean } | string | null;
+  supplierNameSnapshot: string;
+  receiptUrl: string;
+  notes: string;
+  status: ExpenseStatus;
+  auditTrail?: PurchaseAuditEvent[];
+  voidedAt?: string | null;
+  voidReason?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExpenseListResponse {
+  expenses: Expense[];
+  summary: {
+    totalCount: number;
+    totalAmount: number;
+    totalPaidAmount: number;
+    totalOutstandingAmount: number;
+  };
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
+export interface ExpenseDetailResponse {
+  expense: Expense;
+  payments: OutflowPayment[];
+}

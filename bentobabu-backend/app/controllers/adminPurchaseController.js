@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const mongoose = require('mongoose');
-const { MaterialItem, MaterialStockLog, Supplier, Purchase, OutflowPayment } = require('../models');
+const { MaterialItem, MaterialStockLog, Supplier, Purchase, OutflowPayment, Expense } = require('../models');
 const { MATERIAL_CATEGORIES, MATERIAL_UNITS } = require('../models/MaterialItem');
 const { OUTFLOW_PAYMENT_METHODS } = require('../models/OutflowPayment');
 
@@ -1244,6 +1244,48 @@ class AdminPurchaseController {
         payment.voidedBy = adminId;
         payment.voidReason = reason;
         await payment.save({ session });
+
+        if (payment.referenceType === 'EXPENSE') {
+          const expense = await Expense.findById(payment.referenceId).session(session);
+          if (!expense) {
+            await session.abortTransaction();
+            session.endSession();
+            return res.status(404).json({ success: false, message: 'Linked expense not found.' });
+          }
+
+          const remainingActive = await OutflowPayment.find({
+            referenceType: 'EXPENSE',
+            referenceId: expense._id,
+            status: 'ACTIVE',
+          })
+            .session(session)
+            .lean();
+
+          const newPaidPaise = remainingActive.reduce((sum, p) => sum + toPaise(p.amount), 0);
+          expense.paidAmountPaise = newPaidPaise;
+          expense.paymentStatus = computePaymentStatus(expense.amountPaise, newPaidPaise);
+          expense.updatedBy = adminId;
+          expense.auditTrail.push({
+            action: 'PAYMENT_VOIDED',
+            actor: adminId,
+            timestamp: now,
+            reason: `Voided payment ₹${payment.amount}: ${reason}`,
+          });
+
+          await expense.save({ session });
+          await session.commitTransaction();
+          session.endSession();
+
+          const { formatExpense } = require('./adminExpenseController');
+          return res.status(200).json({
+            success: true,
+            message: 'Payment voided successfully.',
+            data: {
+              expense: formatExpense(expense),
+              payment,
+            },
+          });
+        }
 
         const purchase = await Purchase.findById(payment.referenceId).session(session);
         if (!purchase) {

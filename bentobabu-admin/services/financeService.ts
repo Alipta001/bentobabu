@@ -1,6 +1,12 @@
 import adminApiClient from "@/api/axios/axios";
 import { ADMIN_API_ENDPOINTS } from "@/api/endPoints/endPoints";
 import {
+  DateRangePreset,
+  Expense,
+  ExpenseCategory,
+  ExpenseDetailResponse,
+  ExpenseListResponse,
+  ExpenseStatus,
   MaterialCategory,
   MaterialItem,
   MaterialListResponse,
@@ -114,6 +120,52 @@ export interface RecordPurchasePaymentPayload {
   referenceNumber?: string;
   notes?: string;
   idempotencyKey?: string;
+}
+
+export interface ExpenseListParams {
+  page?: number;
+  limit?: number;
+  search?: string;
+  category?: ExpenseCategory | "ALL";
+  paymentStatus?: PurchasePaymentStatus | "ALL";
+  status?: ExpenseStatus | "ALL";
+  supplierId?: string;
+  period?: DateRangePreset;
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface CreateExpensePayload {
+  title: string;
+  category: ExpenseCategory;
+  description?: string;
+  amount: number;
+  expenseDate: string;
+  vendorName?: string;
+  supplierId?: string | null;
+  receiptUrl?: string;
+  notes?: string;
+  idempotencyKey?: string;
+  initialPayment?: {
+    amount: number;
+    paymentMethod: OutflowPaymentMethod;
+    paymentDate?: string;
+    referenceNumber?: string;
+    notes?: string;
+  };
+}
+
+export interface UpdateExpensePayload {
+  title?: string;
+  category?: ExpenseCategory;
+  description?: string;
+  amount?: number;
+  expenseDate?: string;
+  vendorName?: string;
+  supplierId?: string | null;
+  receiptUrl?: string;
+  notes?: string;
+  reason?: string;
 }
 
 export const financeService = {
@@ -311,6 +363,80 @@ export const financeService = {
     const res = await adminApiClient.post<{
       success: boolean;
       data: { purchase: Purchase; payment: OutflowPayment };
+    }>(ADMIN_API_ENDPOINTS.FINANCE.PAYMENTS.VOID(paymentId), { reason });
+    return res.data.data;
+  },
+
+  async listExpenses(params?: ExpenseListParams): Promise<ExpenseListResponse> {
+    const queryParams: Record<string, string | number | undefined> = {
+      page: params?.page,
+      limit: params?.limit,
+      search: params?.search || undefined,
+      category: params?.category && params.category !== "ALL" ? params.category : undefined,
+      paymentStatus:
+        params?.paymentStatus && params.paymentStatus !== "ALL" ? params.paymentStatus : undefined,
+      status: params?.status || undefined,
+      supplierId: params?.supplierId || undefined,
+      period: params?.period && params.period !== "custom" ? params.period : undefined,
+      startDate: params?.startDate || undefined,
+      endDate: params?.endDate || undefined,
+    };
+    const res = await adminApiClient.get<{ success: boolean; data: ExpenseListResponse }>(
+      ADMIN_API_ENDPOINTS.FINANCE.EXPENSES.LIST,
+      { params: queryParams }
+    );
+    return res.data.data;
+  },
+
+  async createExpense(payload: CreateExpensePayload): Promise<Expense> {
+    const res = await adminApiClient.post<{ success: boolean; data: Expense }>(
+      ADMIN_API_ENDPOINTS.FINANCE.EXPENSES.CREATE,
+      payload
+    );
+    return res.data.data;
+  },
+
+  async getExpenseDetail(id: string): Promise<ExpenseDetailResponse> {
+    const res = await adminApiClient.get<{ success: boolean; data: ExpenseDetailResponse }>(
+      ADMIN_API_ENDPOINTS.FINANCE.EXPENSES.DETAIL(id)
+    );
+    return res.data.data;
+  },
+
+  async updateExpense(id: string, payload: UpdateExpensePayload): Promise<Expense> {
+    const res = await adminApiClient.patch<{ success: boolean; data: Expense }>(
+      ADMIN_API_ENDPOINTS.FINANCE.EXPENSES.UPDATE(id),
+      payload
+    );
+    return res.data.data;
+  },
+
+  async voidExpense(id: string, reason: string): Promise<Expense> {
+    const res = await adminApiClient.post<{ success: boolean; data: Expense }>(
+      ADMIN_API_ENDPOINTS.FINANCE.EXPENSES.VOID(id),
+      { reason }
+    );
+    return res.data.data;
+  },
+
+  async recordExpensePayment(
+    expenseId: string,
+    payload: RecordPurchasePaymentPayload
+  ): Promise<{ expense: Expense; payment: OutflowPayment }> {
+    const res = await adminApiClient.post<{
+      success: boolean;
+      data: { expense: Expense; payment: OutflowPayment };
+    }>(ADMIN_API_ENDPOINTS.FINANCE.EXPENSES.PAYMENTS(expenseId), payload);
+    return res.data.data;
+  },
+
+  async voidExpensePayment(
+    paymentId: string,
+    reason: string
+  ): Promise<{ expense: Expense; payment: OutflowPayment }> {
+    const res = await adminApiClient.post<{
+      success: boolean;
+      data: { expense: Expense; payment: OutflowPayment };
     }>(ADMIN_API_ENDPOINTS.FINANCE.PAYMENTS.VOID(paymentId), { reason });
     return res.data.data;
   },

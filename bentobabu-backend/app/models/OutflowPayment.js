@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 
-const OUTFLOW_REFERENCE_TYPES = ['PURCHASE'];
+const OUTFLOW_REFERENCE_TYPES = ['PURCHASE', 'EXPENSE'];
 const OUTFLOW_PAYMENT_METHODS = ['CASH', 'UPI', 'BANK_TRANSFER', 'CARD'];
 const OUTFLOW_PAYMENT_STATUSES = ['ACTIVE', 'VOIDED'];
 

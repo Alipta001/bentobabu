@@ -227,5 +227,13 @@ export const ADMIN_API_ENDPOINTS = {
     PAYMENTS: {
       VOID: (paymentId: string) => `/admin/finance/payments/${paymentId}/void`,
     },
+    EXPENSES: {
+      LIST: "/admin/finance/expenses",
+      CREATE: "/admin/finance/expenses",
+      DETAIL: (id: string) => `/admin/finance/expenses/${id}`,
+      UPDATE: (id: string) => `/admin/finance/expenses/${id}`,
+      VOID: (id: string) => `/admin/finance/expenses/${id}/void`,
+      PAYMENTS: (id: string) => `/admin/finance/expenses/${id}/payments`,
+    },
   },
 } as const;
