@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import {
   Search,
   X,
@@ -288,6 +289,13 @@ export default function AdminInventoryPage() {
                 className={`w-4 h-4 ${isDailyRefetching ? "animate-spin text-[#354B35]" : ""}`}
               />
             </button>
+            <Link
+              href="/finance/materials"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#354B35] text-white text-xs font-semibold hover:bg-[#253525] transition-colors"
+            >
+              <span>Materials &amp; Packaging</span>
+              <ArrowUpRight className="w-3.5 h-3.5 text-[#DFC89B]" />
+            </Link>
           </div>
         )}
       </div>

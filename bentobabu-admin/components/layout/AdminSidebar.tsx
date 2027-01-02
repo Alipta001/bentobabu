@@ -27,6 +27,10 @@ import {
   Bike,
   Navigation,
   Compass,
+  PackageOpen,
+  Building2,
+  Receipt,
+  Wallet,
   X,
 } from "lucide-react";
 import { useKPISummary } from "@/hooks/useAdminQueries";
@@ -59,6 +63,13 @@ const NAV_ITEMS = [
   { label: "Reviews", href: "/reviews", icon: Star },
   { label: "Reports", href: "/reports", icon: FileBarChart },
   { label: "Settings", href: "/settings", icon: Settings },
+];
+
+const FINANCE_NAV_ITEMS = [
+  { label: "Materials & Packaging", href: "/finance/materials", icon: PackageOpen },
+  { label: "Purchases", href: "/finance/purchases", icon: Receipt },
+  { label: "Expenses", href: "/finance/expenses", icon: Wallet },
+  { label: "Suppliers", href: "/finance/suppliers", icon: Building2 },
 ];
 
 export function AdminSidebar({ mobileOpen, onCloseMobile }: AdminSidebarProps) {
@@ -141,6 +152,35 @@ export function AdminSidebar({ mobileOpen, onCloseMobile }: AdminSidebarProps) {
             </Link>
           );
         })}
+
+        <div className="pt-4 mt-3 border-t border-[#2C3E2C]">
+          <div className="px-3.5 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-[#DFC89B]/80">
+            Finance &amp; Operations
+          </div>
+          {FINANCE_NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = pathname.startsWith(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={onCloseMobile}
+                className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+                  isActive
+                    ? "bg-[#354B35] text-white shadow-xs border border-[#4A654A]"
+                    : "text-[#EDE8DE]/70 hover:bg-[#253525] hover:text-white"
+                }`}
+              >
+                <Icon
+                  className={`w-4 h-4 shrink-0 ${
+                    isActive ? "text-[#B99A60]" : "text-[#8A9A86]"
+                  }`}
+                />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </div>
       </nav>
 
       {/* Bottom Storefront Link */}

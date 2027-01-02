@@ -198,4 +198,42 @@ export const ADMIN_API_ENDPOINTS = {
     CORRECT: (id: string) => `/admin/manual-revenue/${id}`,
     VOID: (id: string) => `/admin/manual-revenue/${id}/void`,
   },
+  FINANCE: {
+    MATERIALS: {
+      LIST: "/admin/finance/materials",
+      CREATE: "/admin/finance/materials",
+      DETAIL: (id: string) => `/admin/finance/materials/${id}`,
+      UPDATE: (id: string) => `/admin/finance/materials/${id}`,
+      STATUS: (id: string) => `/admin/finance/materials/${id}/status`,
+      MOVEMENTS: (id: string) => `/admin/finance/materials/${id}/movements`,
+      CONSUMPTION: (id: string) => `/admin/finance/materials/${id}/consumption`,
+      WASTAGE: (id: string) => `/admin/finance/materials/${id}/wastage`,
+      ADJUST: (id: string) => `/admin/finance/materials/${id}/adjust`,
+    },
+    SUPPLIERS: {
+      LIST: "/admin/finance/suppliers",
+      CREATE: "/admin/finance/suppliers",
+      UPDATE: (id: string) => `/admin/finance/suppliers/${id}`,
+      STATUS: (id: string) => `/admin/finance/suppliers/${id}/status`,
+    },
+    PURCHASES: {
+      LIST: "/admin/finance/purchases",
+      CREATE: "/admin/finance/purchases",
+      DETAIL: (id: string) => `/admin/finance/purchases/${id}`,
+      UPDATE: (id: string) => `/admin/finance/purchases/${id}`,
+      VOID: (id: string) => `/admin/finance/purchases/${id}/void`,
+      PAYMENTS: (id: string) => `/admin/finance/purchases/${id}/payments`,
+    },
+    PAYMENTS: {
+      VOID: (paymentId: string) => `/admin/finance/payments/${paymentId}/void`,
+    },
+    EXPENSES: {
+      LIST: "/admin/finance/expenses",
+      CREATE: "/admin/finance/expenses",
+      DETAIL: (id: string) => `/admin/finance/expenses/${id}`,
+      UPDATE: (id: string) => `/admin/finance/expenses/${id}`,
+      VOID: (id: string) => `/admin/finance/expenses/${id}/void`,
+      PAYMENTS: (id: string) => `/admin/finance/expenses/${id}/payments`,
+    },
+  },
 } as const;
